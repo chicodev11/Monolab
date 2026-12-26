@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { AddonsPage } from "./AddonsPage";
 import { BrowsePage } from "./BrowsePage";
+import { HeroFacts } from "./LoadFacts";
 import { Icon } from "../components/ui/Icon";
 import { CoreIcon } from "../components/ui/CoreIcon";
-import { coreLabel, has } from "../lib/kinds";
+import { coreLabel } from "../lib/kinds";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import { DependencyDialog } from "../components/dialogs/DependencyDialog";
 import { tr } from "../lib/i18n";
@@ -11,13 +12,13 @@ import { showInRow } from "../lib/ui/wheelRows";
 import { dragTab } from "../lib/ui/tabDrag";
 import { moveTab, tabOrder } from "../lib/settings/prefs";
 import { MAIN_ONLY_TOOLS, SPLIT_ON } from "../lib/ui/split";
-import { statusInfo, shownStatus, used, bytes } from "../lib/format";
+import { statusInfo, shownStatus } from "../lib/format";
 import { onWeb } from "../lib/bridge";
 import { setAgentScreen } from "../lib/agent/agentScreen";
 import type { AppController } from "./useAppController";
 
 export function ServerScreen({ app }: { app: AppController }) {
-  const { activeFile, agentBeside, toggleAgentBeside, webAdmin, browseOpen, depAsk, dialogBusy, hostChip, loadTool, pings, railOn, railSlots, resources, runControls, runInstall, selected, serverIcons, setContextMenu, setDepAsk, shownTabs, setPage, setSelectedId, split, tool } = app;
+  const { activeFile, agentBeside, toggleAgentBeside, webAdmin, browseOpen, depAsk, dialogBusy, hostChip, loadTool, railOn, railSlots, runControls, runInstall, selected, serverIcons, setContextMenu, setDepAsk, shownTabs, setPage, setSelectedId, split, tool } = app;
   const tabs = useRef<HTMLElement>(null);
   const [turn, setTurn] = useState({ tool, way: "", order: [] as string[] });
   useEffect(() => {
@@ -32,8 +33,6 @@ export function ServerScreen({ app }: { app: AppController }) {
   useEffect(() => () => setAgentScreen(null), []);
   if (!selected) return null;
   const live = selected.status === "running" || selected.status === "stopping";
-  const res = resources[selected.id];
-  const ping = pings[selected.id];
   const up = selected.uptimeSeconds;
   const slots = shownTabs(selected);
   const order = slots.map(({ slot }) => slot.id);
@@ -105,17 +104,7 @@ export function ServerScreen({ app }: { app: AppController }) {
                   {live && up != null && (
                     <span className="srv-hero-fact" data-tip={tr("Uptime")}><Icon name="timer" />{up >= 3600 ? tr("{0} h {1} min", [Math.floor(up / 3600), Math.floor((up % 3600) / 60)]) : tr("{0} min", [Math.floor(up / 60)])}</span>
                   )}
-                  {live && res?.cpuPercent != null && (
-                    <button type="button" className="srv-hero-fact" data-tip="CPU" onClick={() => void loadTool("monitor")}><Icon name="cpu" />{Math.round(res.cpuPercent)}%</button>
-                  )}
-                  {live && res && (
-                    <button type="button" className="srv-hero-fact" data-tip={tr("Memory")} onClick={() => void loadTool("monitor")}>
-                      <Icon name="memory" />{used(res.memoryMib)}{has(selected.core, "java") && ` / ${bytes(selected.maxMemoryMib)}`}
-                    </button>
-                  )}
-                  {live && ping && has(selected.core, "ping") && (
-                    <button type="button" className="srv-hero-fact" data-tip={tr("Players")} onClick={() => void loadTool("players")}><Icon name="users" />{ping.online} / {ping.max}</button>
-                  )}
+                  {live && <HeroFacts server={selected} open={(to) => void loadTool(to)} />}
                 </p>
               </div>
               <div className="srv-hero-actions">

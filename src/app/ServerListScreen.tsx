@@ -8,16 +8,18 @@ import { type ContextItem } from "../components/ui/ContextMenu";
 import { Icon } from "../components/ui/Icon";
 import { CoreIcon } from "../components/ui/CoreIcon";
 import { Dropdown } from "../components/ui/Dropdown";
-import { PlayerPeek } from "../components/servers/PlayerPeek";
-import { coreLabel, has } from "../lib/kinds";
+import { coreLabel } from "../lib/kinds";
 import { tr, t, trBack } from "../lib/i18n";
 import { DropdownMenu, SearchField, Button, EmptyState } from "../components/primitives";
-import { statusInfo, shownStatus, used, bytes, isOff } from "../lib/format";
-import { Instance, NO_GROUP, orDash, canTest } from "./shared";
+import { statusInfo, shownStatus, isOff } from "../lib/format";
+import { Instance, NO_GROUP, canTest } from "./shared";
+import { ListSummary } from "./ListSummary";
+import { CardFacts } from "./LoadFacts";
+import { atPlace } from "../lib/listSummary";
 import type { AppController } from "./useAppController";
 
 export function ServerListScreen({ app }: { app: AppController }) {
-  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, dropServerPicks, duplicateInstance, filter, makeTestServer, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openPlayer, openRunMenu, panelHostViews, panelHosts, pickServer, pickServers, pickedGroupItems, pickedServerIds, pickedServers, pickingServers, pings, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, resources, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, setSessionOpen, showGroup, sshHosts, startGroup, stopGroup, summaryPills, toggle, trashInstance, webAdmin } = app;
+  const { creating, dragX, dragY, draggedInstanceId, draggedJustNow, dropServerPicks, duplicateInstance, filter, makeTestServer, grabInstance, grabRef, groupShown, hostChip, instances, list, loadError, loading, openCreate, openManage, openPlayer, openRunMenu, panelHostViews, panelHosts, pickServer, pickServers, pickedGroupItems, pickedServerIds, pickedServers, pickingServers, place, placeMark, refresh, remotePlaces, renameGroup, renameInstance, restartInstance, retrySsh, serverGroups, serverIcons, serverOwner, setError, setFilter, setPlace, setPlaceBar, setSessionOpen, showGroup, sshHosts, startGroup, stopGroup, toggle, trashInstance, webAdmin } = app;
   useEffect(() => {
     if (!pickingServers) return;
     const key = (event: KeyboardEvent) => {
@@ -167,7 +169,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
             />
           ) : list.length || creating ? (
             <>
-            {summaryPills && <div className="home-summary">{summaryPills}</div>}
+            <ListSummary here={instances.filter((one) => onMonolink || atPlace(one, place))} openPlayer={openPlayer} />
             {(() => {
               const serverActions = (item: Instance) => {
                 const live = item.status === "running" || item.status === "stopping";
@@ -217,7 +219,6 @@ export function ServerListScreen({ app }: { app: AppController }) {
               };
               const card = (item: Instance) => {
                 const live = item.status === "running" || item.status === "stopping";
-                const res = resources[item.id];
                 const info = statusInfo(shownStatus(item));
                 const keep = (event: { stopPropagation: () => void }) => event.stopPropagation();
                 return (
@@ -277,33 +278,7 @@ export function ServerListScreen({ app }: { app: AppController }) {
                     </div>
                     {live && (
                       <div className="sc-tiles">
-                        <div className="sc-link" onClick={(event) => { event.stopPropagation(); openManage(item, "monitor"); }}>
-                          <span>CPU</span>
-                          <strong>{res ? orDash(res.cpuPercent ?? 0, (v) => `${Math.round(v)}%`) : "—"}</strong>
-                        </div>
-                        <div className="sc-link" onClick={(event) => { event.stopPropagation(); openManage(item, "monitor"); }}>
-                          <span>{tr("Memory")}</span>
-                          <strong>
-                            {res ? used(res.memoryMib) : "—"}
-                            {has(item.core, "java") && <small> / {bytes(item.maxMemoryMib)}</small>}
-                          </strong>
-                        </div>
-                        {has(item.core, "ping") && (
-                          <div className="player-peek-host sc-link" onClick={(event) => { event.stopPropagation(); openManage(item, "players"); }}>
-                            <span>{tr("Players")}</span>
-                            <strong>
-                              {pings[item.id] ? (
-                                <>
-                                  {pings[item.id].online}
-                                  <small> / {pings[item.id].max}</small>
-                                </>
-                              ) : (
-                                "—"
-                              )}
-                            </strong>
-                            {pings[item.id] && <PlayerPeek names={pings[item.id].names} online={pings[item.id].online} onPick={(name) => openPlayer(item, name)} />}
-                          </div>
-                        )}
+                        <CardFacts server={item} open={(to) => openManage(item, to)} openPlayer={openPlayer} />
                         {item.uptimeSeconds != null && (
                           <div className="sc-uptime">
                             <span>{tr("Uptime")}</span>

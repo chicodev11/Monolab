@@ -17,10 +17,10 @@ import { onProblem, tellProblem } from "../lib/problem";
 import { wantAgent } from "../lib/agent/agentAsk";
 import { showInRow } from "../lib/ui/wheelRows";
 import { copyText } from "../lib/ui/copy";
-import { isLive, atPlace, summarize } from "../lib/listSummary";
+import { clearStats, setLoads, setSeats } from "../lib/liveStats";
 import { keepSame, keepSameLive } from "../lib/same";
 import { useInnerPlace, wantPlace } from "../lib/ui/navPlace";
-import { withShownNames } from "../lib/serverName";
+import { listPace, wholeMinutes, withShownNames } from "../lib/serverName";
 import { useState, useEffect, useRef, useCallback, useLayoutEffect, useMemo } from "react";
 import { commands } from "../lib/ipc";
 import { discordPresence } from "../lib/presence";
@@ -39,7 +39,6 @@ import { isPermissionGranted, requestPermission, sendNotification } from "@tauri
 import { Icon } from "../components/ui/Icon";
 import { SPLIT_ON, type PaneView } from "../lib/ui/split";
 import { useSplit } from "../components/ui/SplitRow";
-import { PlayerPeek } from "../components/servers/PlayerPeek";
 import { flashRow, rowOf } from "../lib/ui/flashRow";
 import { type AskRequest } from "../components/dialogs/AskDialog";
 import { has, addonKind } from "../lib/kinds";
@@ -61,7 +60,7 @@ import { useWebPanel } from "./useWebPanel";
 import { useModpack } from "./useModpack";
 import type { Cursor } from "../components/files/CodeEditor";
 import { readCompact, applyCompact } from "../lib/settings/density";
-import { used, bytes, statusInfo, shownStatus, isImage, isViewable, isOff } from "../lib/format";
+import { statusInfo, shownStatus, isImage, isViewable, isOff } from "../lib/format";
 import { CLIENT_ON, Addon, AddonReport, AddonStatus, AddonUpdate, AppSettings, ArchiveProgress, BrowseEntry, CatalogHit, CommandBook, CoreBuild, CoreBuildNews, DownloadProgress, InstallPlan, Instance, JavaProcess, JavaRuntime, LiveState, Log, MARKET, Modal, ModalStack, NavPoint, Ping, ProjectDetail, ProjectShot, ProjectVersion, Resource, SshJob, Task, Tool, TrashEntry, TrashFile, UpgradeHistory, WaitingAddon, fallbackVersions, isHomeTool, isClientOnly, modalShell, nextModal, toolAllowed, usesMarket, canTest } from "./shared";
 import { useFlag } from "../lib/settings/alpha";
 import { tellDesktop } from "../lib/settings/desktopNotice";
@@ -732,8 +731,6 @@ export function useAppController() {
   const [propsTab, setPropsTab] = useState<Category>("General");
   const [propsReload, setPropsReload] = useState(0);
   const [launchGen, setLaunchGen] = useState(0);
-  const [resources, setResources] = useState<Record<string, Resource>>({});
-  const [pings, setPings] = useState<Record<string, Ping>>({});
   const [addons, setAddons] = useState<Addon[]>([]);
   const addonUpdateBy = useMemo(
     () => new Map((addonUpdates ?? []).map((one) => [one.fileName, one])),
@@ -1101,56 +1098,6 @@ export function useAppController() {
     if (place !== "local" && !panelAlive && !remotePlaces.includes(place)) setPlace("local");
   }, [place, remotePlaces, panelHosts]);
 
-  const summaryPills = (() => {
-    const here = instances.filter((one) => onMonolink || atPlace(one, place));
-    const { all, live, cpu, online, names, memory, memoryTop } = summarize(here, resources, pings, (core) => has(core, "java"));
-    const quiet = !live.length;
-    return all ? (
-      <div className="monitor-grid list-summary">
-        <div>
-          <span>{tr("Server")}</span>
-          <strong>{all}</strong>
-        </div>
-        <div>
-          <span>{tr("Running")}</span>
-          <strong className={quiet ? "quiet" : "on"}>{live.length}</strong>
-          {all <= 40 && (
-            <span className="summary-seats" aria-hidden="true">
-              {here.map((one) => (
-                <i key={one.id} className={isLive(one) ? "on" : undefined} />
-              ))}
-            </span>
-          )}
-        </div>
-        <div>
-          <span>CPU</span>
-          <strong className={quiet ? "quiet" : undefined}>{Math.round(cpu)}%</strong>
-          {!quiet && (
-            <span className="summary-bar" aria-hidden="true">
-              <i style={{ width: `${Math.min(100, Math.max(0, cpu))}%` }} />
-            </span>
-          )}
-        </div>
-        <div className="player-peek-host">
-          <span>{tr("Players")}</span>
-          <strong className={quiet ? "quiet" : undefined}>{online}</strong>
-          <PlayerPeek names={names} online={online} onPick={(name) => {
-            const at = live.find((one) => pings[one.id]?.names?.includes(name));
-            if (at) openPlayer(at, name);
-          }} />
-        </div>
-        <div>
-          <span>{tr("Memory use")}</span>
-          <strong className={quiet ? "quiet" : undefined}>{quiet ? "0" : used(memory)} {memoryTop > 0 && <small>/ {bytes(memoryTop)}</small>}</strong>
-          {!quiet && (
-            <span className="summary-bar" aria-hidden="true">
-              <i style={{ width: `${memoryTop > 0 ? Math.min(100, (memory / memoryTop) * 100) : 0}%` }} />
-            </span>
-          )}
-        </div>
-      </div>
-    ) : null;
-  })();
 
   function openPlayer(server: Instance, name: string) {
     setPlayerTab("all");
@@ -1256,7 +1203,7 @@ export function useAppController() {
   }
   async function refreshInstances() {
     try {
-      const next = keepSame(instancesRef.current, withShownNames(await commands.listInstances()));
+      const next = keepSame(instancesRef.current, wholeMinutes(withShownNames(await commands.listInstances())));
       instancesRef.current = next;
       setInstances(next);
     } catch {}
@@ -1349,7 +1296,7 @@ const ERROR_LIFE = 8_000;
           .then((next) => setTaskList((old) => keepSame(old, next)))
           .catch(() => undefined),
       ]);
-      const kept = keepSame(instancesRef.current, withShownNames(nextInstances));
+      const kept = keepSame(instancesRef.current, wholeMinutes(withShownNames(nextInstances)));
       instancesRef.current = kept;
       setInstances(kept);
       setTrashEntries((old) => keepSame(old, nextTrash));
@@ -1363,8 +1310,7 @@ const ERROR_LIFE = 8_000;
   }
   async function refreshResources(running: Instance[], withPing: boolean) {
     if (!running.length) {
-      setResources({});
-      setPings({});
+      clearStats();
       return;
     }
     const snapshots = await Promise.all(
@@ -1383,14 +1329,14 @@ const ERROR_LIFE = 8_000;
       const heap = snapshot.live.status === "fulfilled" ? snapshot.live.value?.memoryMib : null;
       nextResources[snapshot.instance.id] = heap ? { ...snapshot.resource.value, memoryMib: heap } : snapshot.resource.value;
     }
-    setResources((old) => keepSame(old, nextResources));
+    setLoads(nextResources);
     if (withPing) {
       const nextPings: Record<string, Ping> = {};
       for (const snapshot of snapshots) {
         if (snapshot.ping.status === "fulfilled")
           nextPings[snapshot.instance.id] = snapshot.ping.value;
       }
-      setPings((old) => keepSame(old, nextPings));
+      setSeats(nextPings);
     }
   }
   useEffect(() => {
@@ -1546,16 +1492,13 @@ ${payload.plugin}`;
     setCompactState(next);
     applyCompact(next);
   }
-  const busyPeriod = period(1_500, attention);
+  const pace = listPace(instances);
+  const busyPeriod = pace === null ? null : period(pace, attention);
   useEffect(() => {
-    const busy = instances.some(
-      (instance) =>
-        instance.status === "stopping" || instance.status === "running" || instance.checking || !!instance.remoteHost || !!instance.panelHost,
-    );
-    if (!busy || busyPeriod === null) return;
+    if (busyPeriod === null) return;
     const timer = window.setInterval(() => void refreshInstances(), busyPeriod);
     return () => window.clearInterval(timer);
-  }, [instances, busyPeriod]);
+  }, [busyPeriod]);
   const resourcePeriod = period(1_000, attention);
   const visibleRunning =
     page === "home"
@@ -1570,8 +1513,7 @@ ${payload.plugin}`;
   useFlag("studio");
   useEffect(() => {
     if (!visibleRunning) {
-      setResources({});
-      setPings({});
+      clearStats();
       return;
     }
     if (resourcePeriod === null || resourcesPaused) return;
@@ -2925,7 +2867,6 @@ ${payload.plugin}`;
     pickedAddons,
     pickedFiles,
     pickedRelease,
-    pings,
     place,
     placeBar,
     placeMark,
@@ -2972,9 +2913,7 @@ ${payload.plugin}`;
     resetForm,
     resetServersRoot,
     resourcePeriod,
-    resources,
     restartInstance,
-    summaryPills,
     restoreInside,
     restoreTrashInstance,
     retrySsh,
@@ -3141,7 +3080,6 @@ ${payload.plugin}`;
     setPickedAddons,
     setPickedFiles,
     setPickedRelease,
-    setPings,
     setPlace,
     setPlaceBar,
     setPlaceMark,
@@ -3153,7 +3091,6 @@ ${payload.plugin}`;
     setPropsReload,
     setPropsTab,
     setRemotePick,
-    setResources,
     setSelectedId,
     setServerCommands,
     setServerIcons,

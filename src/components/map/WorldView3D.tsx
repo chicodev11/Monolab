@@ -1177,7 +1177,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
             for (let step = 0; step * 2 + 1 < shape.at.length; step += 1) {
               const spot = seenAt(num(shape.at, step * 2), shape.high[step] ?? null, num(shape.at, step * 2 + 1), wide, high);
               const away = spot && last ? awayFrom(at.x, at.y, last.x, last.y, spot.x, spot.y) : Infinity;
-              if (away < 8 && away < least) [best, least] = [{ view, shape }, away];
+              if (away < 12 && away < least) [best, least] = [{ view, shape }, away];
               last = spot;
             }
           }

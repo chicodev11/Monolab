@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { hasStyle, parseAnsi, type AnsiPiece } from "../../lib/console/ansi";
 import { groupConsole, readChat, readNotice, readPlayerCommand, rowTone, splitConsole, tidyLogLine } from "../../lib/console/console";
 import { useHead } from "../../lib/players/heads";
@@ -276,7 +276,7 @@ function pieceStyle(piece: AnsiPiece): CSSProperties | undefined {
   };
 }
 
-function RawLine({ row }: { row: LogLine }) {
+const RawLine = memo(function RawLine({ row }: { row: LogLine }) {
   if (row.stream === "input") return <SentLine text={row.line} by={row.by} />;
   const chat = readChat(row.line);
   if (chat) return <ChatLine player={chat.player} text={chat.text} />;
@@ -286,7 +286,7 @@ function RawLine({ row }: { row: LogLine }) {
   const notice = readNotice(split.body);
   if (notice) return <NoticeLine {...notice} time={split.time} raw={row.line} />;
   return <PlainLine row={row} />;
-}
+});
 
 function NoticeLine({ say, tone, player, time, raw }: { say: string; tone: "ready" | "good" | "info"; player?: string; time?: string; raw: string }) {
   return (

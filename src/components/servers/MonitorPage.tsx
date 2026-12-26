@@ -8,6 +8,7 @@ import type { AddonStatus as GenAddonStatus, GameEvent_Serialize, LiveState_Seri
 import { tr } from "../../lib/i18n";
 import { bytes, fileSize } from "../../lib/format";
 import { has, kindOf } from "../../lib/kinds";
+import { readStats } from "../../lib/liveStats";
 import { keepSame, keepSameLive } from "../../lib/same";
 import { tpCommand } from "../../lib/lag";
 import { period, useAttention } from "../../lib/polling";
@@ -56,7 +57,7 @@ export function MonitorPage({
   const attention = useAttention();
   const [own, setOwn] = useState<AddonStatus | null>(null);
   const addon = given === undefined ? own : given;
-  const [resource, setResource] = useState<Resource | null>(null);
+  const [resource, setResource] = useState<Resource | null>(() => readStats().loads[server.id] ?? null);
   const [tps, setTps] = useState<Tps | null>(null);
   const [history, setHistory] = useState<ResourceSample[]>([]);
   const [live, setLive] = useState<LiveState_Serialize | null>(null);

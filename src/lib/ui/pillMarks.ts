@@ -41,12 +41,19 @@ function place(row: HTMLElement) {
     row.style.setProperty("--pill-radius", look.borderRadius);
     row.classList.add("pill-anim");
   }
+  const spot = { x: chosen.offsetLeft, y: chosen.offsetTop, w: chosen.offsetWidth, h: chosen.offsetHeight };
   move(row, chosen);
-  row.style.setProperty("--pill-x", `${chosen.offsetLeft}px`);
-  row.style.setProperty("--pill-y", `${chosen.offsetTop}px`);
-  row.style.setProperty("--pill-w", `${chosen.offsetWidth}px`);
-  row.style.setProperty("--pill-h", `${chosen.offsetHeight}px`);
+  for (const [side, size] of Object.entries(spot)) {
+    if (row.style.getPropertyValue(`--pill-${side}`) !== `${size}px`) row.style.setProperty(`--pill-${side}`, `${size}px`);
+  }
   if (!row.classList.contains("pill-ready")) requestAnimationFrame(() => row.classList.add("pill-ready"));
+}
+
+const holdsRow = (node: Node) => node instanceof Element && (node.matches(ROWS) || node.querySelector(ROWS) !== null);
+
+export function touchesRow({ target, addedNodes }: Pick<MutationRecord, "target" | "addedNodes">): boolean {
+  if (target instanceof Element && target.closest(ROWS)) return true;
+  return [...addedNodes].some(holdsRow);
 }
 
 export function watchPillMarks() {
@@ -68,7 +75,7 @@ export function watchPillMarks() {
     queued = true;
     requestAnimationFrame(pass);
   };
-  new MutationObserver(queue).observe(document.body, {
+  new MutationObserver((records) => !queued && records.some(touchesRow) && queue()).observe(document.body, {
     subtree: true,
     childList: true,
     attributes: true,

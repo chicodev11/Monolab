@@ -5,6 +5,7 @@ import type { Sent } from "../../lib/sent";
 import { tr } from "../../lib/i18n";
 import { bytes, used } from "../../lib/format";
 import { has } from "../../lib/kinds";
+import { readStats } from "../../lib/liveStats";
 import { keepSame } from "../../lib/same";
 import { period, useAttention } from "../../lib/polling";
 import { Icon } from "../ui/Icon";
@@ -30,7 +31,7 @@ function Trace({ values, top }: { values: number[]; top: number }) {
 
 export function ResourceCards({ server, onMonitor }: { server: { id: string; core: string; maxMemoryMib: number; remoteHost?: string | null }; onMonitor?: () => void }) {
   const attention = useAttention();
-  const [now, setNow] = useState<Sent<ResourceSnapshot> | null>(null);
+  const [now, setNow] = useState<Sent<ResourceSnapshot> | null>(() => readStats().loads[server.id] ?? null);
   const [history, setHistory] = useState<Sent<ResourceSample>[]>([]);
   const busy = useRef(false);
   const every = period(server.remoteHost ? 3_000 : 2_000, attention);
