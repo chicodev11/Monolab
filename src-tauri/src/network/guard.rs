@@ -8,6 +8,8 @@ const CROWD: usize = 4;
 const BOTS: usize = 8;
 const BOT_SECS: u64 = 30;
 const AGAIN_SECS: u64 = 600;
+const FAR_EVERY: Duration = Duration::from_secs(30);
+const FAR_WAIT: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -179,26 +181,65 @@ pub(crate) async fn read_net(app: AppHandle, id: String) -> Result<Option<NetVie
     }))
 }
 
+#[derive(Default)]
+struct Told(HashMap<(String, String), u64>);
+
+impl Told {
+    fn next(&mut self, id: &str, state: &NetState, now: u64) -> Option<NetTrouble> {
+        self.0.retain(|_, at| now.saturating_sub(*at) < AGAIN_SECS);
+        let first = troubles(state).into_iter().find(|one| !self.0.contains_key(&(id.to_string(), one.kind.clone())))?;
+        self.0.insert((id.to_string(), first.kind.clone()), now);
+        Some(first)
+    }
+}
+
 pub(crate) fn start_net_watcher(app: AppHandle) {
+    let far = app.clone();
+    tauri::async_runtime::spawn(async move { watch_far(far).await });
     thread::spawn(move || {
-        let mut told: HashMap<(String, String), u64> = HashMap::new();
+        let mut told = Told::default();
         loop {
             thread::sleep(Duration::from_secs(10));
             let running: Vec<String> = app.state::<AppState>().processes.locked().keys().cloned().collect();
-            let now = unix_now();
-            told.retain(|_, at| now.saturating_sub(*at) < AGAIN_SECS);
             for id in running {
                 let Ok(instance) = instance_by_id(&app, &id) else { continue };
                 let path = server::events::event_folder(Path::new(&instance.path)).join("net.json");
                 let Some(state) = fs::read_to_string(path).ok().and_then(|text| from_text(&text)) else { continue };
-                let Some(first) = troubles(&state).into_iter().find(|one| !told.contains_key(&(id.clone(), one.kind.clone()))) else {
-                    continue;
-                };
-                told.insert((id.clone(), first.kind.clone()), now);
-                let _ = announce(&app, &id, "Alert", &message(&first));
+                if let Some(first) = told.next(&id, &state, unix_now()) {
+                    let _ = announce(&app, &id, "Alert", &message(&first));
+                }
             }
         }
     });
+}
+
+async fn watch_far(app: AppHandle) {
+    let mut told = Told::default();
+    let mut silent: HashMap<String, u64> = HashMap::new();
+    loop {
+        tokio::time::sleep(FAR_EVERY).await;
+        let running: Vec<String> = app.state::<AppState>().remote_running.locked().keys().cloned().collect();
+        silent.retain(|id, at| running.contains(id) && unix_now().saturating_sub(*at) < AGAIN_SECS);
+        for id in running {
+            if silent.contains_key(&id) {
+                continue;
+            }
+            let Ok(instance) = instance_by_id(&app, &id) else { continue };
+            if app.state::<AppState>().remote_unreachable.locked().contains(&instance.remote_host) {
+                continue;
+            }
+            let file = format!("{}/net.json", remote_addon_data_dir(&instance));
+            let read = far_read(&app, &instance, &file);
+            let Ok(Ok(text)) = tokio::time::timeout(FAR_WAIT, read).await else {
+                silent.insert(id, unix_now());
+                continue;
+            };
+            let Some(state) = from_text(&text) else { continue };
+            if let Some(first) = told.next(&id, &state, unix_now()) {
+                let _ = announce(&app, &id, "Alert", &message(&first));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -215,6 +256,16 @@ mod tests {
 
     fn kinds(state: &NetState) -> Vec<String> {
         troubles(state).into_iter().map(|one| one.kind).collect()
+    }
+
+    #[test]
+    fn tells_the_same_trouble_once_until_it_has_been_a_while() {
+        let state = NetState { opened: 40, visits: NetVisits { sources: 1, top: vec![visit("203.0.113.5", 40)] }, ..NetState::default() };
+        let mut told = Told::default();
+        assert!(told.next("a", &state, 1000).is_some());
+        assert!(told.next("a", &state, 1010).is_none());
+        assert!(told.next("b", &state, 1010).is_some());
+        assert!(told.next("a", &state, 1000 + AGAIN_SECS).is_some());
     }
 
     #[test]
