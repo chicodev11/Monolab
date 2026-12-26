@@ -14,15 +14,10 @@ type Props = {
   onNotice: (message: string) => void;
 };
 
-const TOOLS = [
-  { id: "chunky", project: "fALzjamp", name: "Chunky" },
-  { id: "chunksmith", project: "4BeAEBIb", name: "Chunksmith" },
-] as const;
-
-type ChunkyStatus = Awaited<ReturnType<typeof commands.chunkyStatus>>;
+type PregenStatus = Awaited<ReturnType<typeof commands.pregenStatus>>;
 
 export function PregenDialog({ server, realm: startRealm = 0, area = null, onClose, onNotice }: Props) {
-  const [status, setStatus] = useState<ChunkyStatus | null>(null);
+  const [status, setStatus] = useState<PregenStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [realm, setRealm] = useState(startRealm);
@@ -33,7 +28,7 @@ export function PregenDialog({ server, realm: startRealm = 0, area = null, onClo
   const running = server.status === "running";
 
   const load = useCallback(() => {
-    commands.chunkyStatus(server.id).then(
+    commands.pregenStatus(server.id).then(
       (got) => {
         setStatus(got);
         setCenter((was) => was ?? { x: String(got.spawn?.[0] ?? 0), z: String(got.spawn?.[1] ?? 0) });
@@ -62,18 +57,16 @@ export function PregenDialog({ server, realm: startRealm = 0, area = null, onClo
     }
   };
 
-  const install = (tool: (typeof TOOLS)[number]) =>
+  const install = () =>
     act(
-      () => commands.installModrinth(server.id, tool.project, status?.folder === "plugins" ? "plugin" : "mod", null),
-      running ? tr("Installed {0}. Restart the server to use it.", [tool.name]) : tr("Installed {0}.", [tool.name]),
+      () => commands.installAddon(server.id),
+      running ? tr("The add-on is ready. Restart the server to use it.") : tr("The add-on is ready."),
     );
-  const offered = TOOLS.filter((tool) => !(tool.id === "chunksmith" && server.core === "Folia"));
-  const toolName = TOOLS.find((tool) => tool.id === status?.tool)?.name ?? "";
 
   const world = status?.worlds[realm] ?? "";
   const run = (action: string) =>
     act(() =>
-      commands.chunkyRun(server.id, action, world, Math.round(Number(center?.x) || 0), Math.round(Number(center?.z) || 0), Math.round(Number(radius) || 0), shape === "rectangle" ? Math.round(Number(radiusZ) || 0) : 0, shape),
+      commands.pregenRun(server.id, action, world, Math.round(Number(center?.x) || 0), Math.round(Number(center?.z) || 0), Math.round(Number(radius) || 0), shape === "rectangle" ? Math.round(Number(radiusZ) || 0) : 0, shape),
     );
 
   const progress = status?.progress ? { ...status.progress, percent: status.progress.percent ?? 0, rate: status.progress.rate ?? 0 } : null;
@@ -102,30 +95,19 @@ export function PregenDialog({ server, realm: startRealm = 0, area = null, onClo
         </div>
         <p className="muted trim-lead">
           {tr("Makes the world ahead of time, so players don't wait for new land and the server stays smooth while exploring.")}
-          {toolName && <> {tr("Using {0}.", [toolName])}</>}
         </p>
         {error && <p className="modal-error">{error}</p>}
         {!status ? (
           <p className="muted tool-empty">{tr("Loading…")}</p>
-        ) : !status.installed ? (
+        ) : !status.ready ? (
           <div className="pregen-install">
-            <p>{tr("Install a pre-generator on this server first.")}</p>
-            <div className="pregen-tools">
-              {offered.map((tool) => (
-                <div key={tool.id} className="pregen-tool">
-                  <strong>{tool.name}</strong>
-                  <small className="muted">
-                    {tool.id === "chunky"
-                      ? tr("The well-known pre-generator. Simple and light.")
-                      : tr("Based on Chunky. Slows itself down while players are online, and builds Distant Horizons / voxy distant terrain as it goes.")}
-                  </small>
-                  <button className="button secondary small" disabled={busy} data-tip={(busy) ? tr("Wait until it finishes.") : undefined} onClick={() => void install(tool)}>
-                    <Icon name="import" />
-                    {tr("Install tool {0}", [tool.name])}
-                  </button>
-                </div>
-              ))}
-            </div>
+            <p>{status.available ? tr("The Monolab add-on makes the chunks. This server needs its newest version.") : tr("The Monolab add-on for this server can't make chunks yet.")}</p>
+            {status.available && (
+              <button className="button secondary small" disabled={busy} data-tip={busy ? tr("Wait until it finishes.") : undefined} onClick={() => void install()}>
+                <Icon name="import" />
+                {status.installed ? tr("Update the add-on") : tr("Install the add-on")}
+              </button>
+            )}
           </div>
         ) : (
           <>

@@ -9,9 +9,10 @@ test("chunk lines follow the ground and skip land that is not loaded", () => {
   expect(gridPoints({ grid: true, loaded: [], forced: [] }, 5, 5, () => null).spots).toEqual([]);
 });
 
-test("only loaded chunks near the view are outlined", () => {
+test("every loaded chunk is outlined, the distant ones with fewer lines", () => {
   const near = gridPoints({ grid: false, loaded: [0, 0], forced: [] }, 5, 5, () => 0);
   const far = gridPoints({ grid: false, loaded: [90, 0], forced: [] }, 5, 5, () => 0);
   expect(near.spots.length).toBeGreaterThan(0);
-  expect(far.spots.length).toBe(0);
+  expect(far.spots.length).toBeGreaterThan(0);
+  expect(far.spots.length).toBeLessThan(near.spots.length);
 });

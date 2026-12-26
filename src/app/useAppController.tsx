@@ -360,6 +360,7 @@ export function useAppController() {
       string,
       {
         title: string;
+        summary?: string;
         iconUrl: string | null;
         compatibility: string;
         warn: boolean;
@@ -1816,6 +1817,7 @@ ${payload.plugin}`;
               card.fileName,
               {
                 title: card.title,
+                summary: card.summary,
                 iconUrl: card.iconUrl,
                 compatibility: card.compatibility,
                 warn: card.warn,

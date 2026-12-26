@@ -14,7 +14,7 @@ import { offerDownload } from "../../lib/files/pickFile";
 import { inRealm, realmFolder } from "../../lib/realms";
 import { gameRuleLabels, gameRuleName, ruleKey, ruleMatches } from "../../lib/gameRules";
 import { useServices } from "../../lib/services";
-import { Banner, Button, DropdownMenu, EmptyState, FilterTabs, IconButton, SearchField, SegmentedControl } from "../primitives";
+import { Banner, Button, DropdownMenu, EmptyState, IconButton, SearchField, SegmentedControl } from "../primitives";
 import { Dropdown } from "../ui/Dropdown";
 import { ContextMenu } from "../ui/ContextMenu";
 import { Icon } from "../ui/Icon";
@@ -35,7 +35,7 @@ import { useAuto3d } from "../../lib/map/auto3d";
 import { dropMapJump, isFresh, useMapJump } from "../../lib/map/mapJump";
 import { areaAround, areaOfRect, worldOfRealm } from "../map/blockArea";
 import type { MapArea } from "../map/WorldMap";
-import { MapHubProvider, type DockTab, type MapHub, type MapStage } from "../map/mapHub";
+import { MapHubProvider, type DockTab, type MapHub, type MapStage, type Watch } from "../map/mapHub";
 import { MapPanel } from "../map/MapPanel";
 import { MiningPanel } from "../map/MiningPanel";
 import { PlacesPanel, realmLabel } from "../map/PlacesPanel";
@@ -74,13 +74,13 @@ const FILM_SIDE = 192;
 
 type RecordKind = "blocks" | "items" | "mining" | "clips";
 
-function savedDock(): DockTab | null {
+function savedDock(): DockTab[] {
   try {
     const found = localStorage.getItem(DOCK_KEY);
-    if (found === "") return null;
-    return DOCK_TABS.find((one) => one === found) ?? "places";
+    if (found === null) return ["places"];
+    return found.split(",").flatMap((name) => DOCK_TABS.find((one) => one === name) ?? []);
   } catch {
-    return "places";
+    return ["places"];
   }
 }
 
@@ -129,26 +129,35 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   useEffect(() => {
     if (!onWeb && !server.remoteHost && !server.panelHost) void commands.blockSkins(server.id, []).catch(() => undefined);
   }, [onWeb, server.id, server.remoteHost, server.panelHost]);
-  const [dockTab, setDockTab] = useState(savedDock);
+  const [dockTabs, setDockTabs] = useState(savedDock);
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
-  const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null);
+  const [docks, setDocks] = useState<MapHub["docks"]>({});
+  const dockRefs = useMemo(() => {
+    const slot = (tab: DockTab) => (element: HTMLElement | null) => setDocks((was) => (was[tab] === element ? was : { ...was, [tab]: element }));
+    return { places: slot("places"), records: slot("records"), time: slot("time"), build: slot("build"), view: slot("view") };
+  }, []);
   const [recordKind, setRecordKind] = useState<RecordKind>("blocks");
   const [film, setFilm] = useState<BlockArea | null>(null);
   const stage = useRef<MapStage>({ sight: () => null, leave: null, watch: null, shot: null });
-  const lastTab = useRef<DockTab>(dockTab ?? "places");
-  const showDock = useCallback((tab: DockTab | null) => {
-    if (tab) lastTab.current = tab;
-    setDockTab(tab);
+  const lastTabs = useRef<DockTab[]>(dockTabs.length ? dockTabs : ["places"]);
+  useEffect(() => {
+    if (dockTabs.length) lastTabs.current = dockTabs;
     try {
-      localStorage.setItem(DOCK_KEY, tab ?? "");
+      localStorage.setItem(DOCK_KEY, dockTabs.join(","));
     } catch {
       return;
     }
-  }, []);
+  }, [dockTabs]);
+  const openDock = useCallback((tab: DockTab) => setDockTabs((was) => (was.includes(tab) ? was : [tab, ...was])), []);
+  const dockBody = useRef<HTMLDivElement>(null);
+  const flipDock = (tab: DockTab) => {
+    setDockTabs((was) => (was.includes(tab) ? was.filter((one) => one !== tab) : [tab, ...was]));
+    dockBody.current?.scrollTo({ top: 0 });
+  };
   const tellStage = useCallback((next: MapStage) => {
     stage.current = next;
   }, []);
-  const hub = useMemo((): MapHub => ({ bar: barSlot, dock: dockSlot, tab: dockTab, open: showDock, tell: tellStage }), [barSlot, dockSlot, dockTab, showDock, tellStage]);
+  const hub = useMemo((): MapHub => ({ bar: barSlot, docks, tabs: dockTabs, open: openDock, tell: tellStage }), [barSlot, docks, dockTabs, openDock, tellStage]);
   const leaveDeep = useCallback((x: number, z: number, span: number) => {
     setDeep(null);
     setMapFocus({ x, z, span, n: ++focusSerial });
@@ -668,33 +677,25 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
     const line = dimension && !isNative(instance.core) ? `execute in ${dimension} run ${move}` : move;
     await call(() => commands.sendConsoleCommand(instance.id, line), tr("Sent {0} to X {1} Z {2}.", [name, x, z]));
   }
+  async function goAcross(spot: { x: number; z: number; realm?: string }, first?: Watch) {
+    const wasDeep = !!deep;
+    const [x, z] = [Math.round(spot.x), Math.round(spot.z)];
+    if (spot.realm) await drawMap(spot.realm);
+    if (first || wasDeep) setDeep({ center: { x, z }, span: first ? 48 : 96, tilted: true, first });
+    else setMapFocus({ x, z, n: ++focusSerial });
+  }
+  const realmOf = (world: string | null | undefined) => realmList.find((one) => inRealm(world, one)) ?? blockRealm(world ?? "minecraft:overworld");
+  const people: MapPin[] = [
+    ...(live?.players ?? []).map((one) => ({ key: `p-${one.name}`, x: one.x ?? 0, z: one.z ?? 0, label: one.name, kind: "player" as const, icon: liveHeads[one.name] || null, online: true, realm: realmOf(one.world) })),
+    ...playerSpots
+      .filter((one) => !(live?.players ?? []).some((who) => who.name === one.name))
+      .map((one) => ({ key: `away-${one.uuid}`, x: one.x ?? 0, z: one.z ?? 0, label: one.name, kind: "player" as const, icon: heads[one.uuid] || null, online: false, savedAt: one.savedAt, realm: realmOf(realmFolder(one.dimension)) })),
+  ];
   const mapPins: MapPin[] = [
     ...(mapSpawn && mapRealm === "overworld"
       ? [{ key: "spawn", x: mapSpawn[0], z: mapSpawn[1], label: tr("Spawn"), kind: "spawn" }]
       : []),
-    ...(live?.players ?? [])
-      .filter((one) => inRealm(one.world, mapRealm))
-      .map((one) => ({
-        key: `p-${one.name}`,
-        x: one.x,
-        z: one.z,
-        label: one.name,
-        kind: "player",
-        icon: liveHeads[one.name] || null,
-        online: true,
-      })),
-    ...playerSpots
-      .filter((one) => inRealm(realmFolder(one.dimension), mapRealm) && !(live?.players ?? []).some((who) => who.name === one.name))
-      .map((one) => ({
-        key: `away-${one.uuid}`,
-        x: one.x,
-        z: one.z,
-        label: one.name,
-        kind: "player",
-        icon: heads[one.uuid] || null,
-        online: false,
-        savedAt: one.savedAt,
-      })),
+    ...people.filter((one) => one.realm === mapRealm),
     ...bookmarks
       .filter((one) => one.dimension === mapRealm)
       .map((one) => ({ key: `mark-${one.id}`, x: one.x, z: one.z, label: one.name, kind: "mark" })),
@@ -736,14 +737,14 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
   const mapped = ready && !!mapStart && !mapBusy;
   const recordsLocal = !server.remoteHost && !server.panelHost;
   const levelWorld = worlds.find((one) => one.hasLevelData && (one.realm || "overworld") === mapRealm) ?? worlds.find((one) => one.hasLevelData);
-  const dockTabs = ([
-    { value: "places", label: tr("Places") },
-    blockLogOn && { value: "records", label: tr("Records") },
-    !onWeb && { value: "time", label: tr("Past") },
-    !onWeb && !!buildSpot && { value: "build", label: tr("Building") },
-    { value: "view", label: tr("View") },
-  ] satisfies ({ value: DockTab; label: string } | false)[]).filter((one) => !!one);
-  const shownTab = dockTab && (dockTabs.some((one) => one.value === dockTab) ? dockTab : "places");
+  const dockKinds = ([
+    { value: "places", label: tr("Places"), icon: "user" },
+    blockLogOn && { value: "records", label: tr("Records"), icon: "history" },
+    !onWeb && { value: "time", label: tr("Past"), icon: "clock" },
+    !onWeb && !!buildSpot && { value: "build", label: tr("Building"), icon: "box" },
+    { value: "view", label: tr("View"), icon: "eye" },
+  ] satisfies ({ value: DockTab; label: string; icon: string } | false)[]).filter((one) => !!one);
+  const shownTabs = dockTabs.filter((tab) => dockKinds.some((one) => one.value === tab));
   const recordKinds = ([
     { value: "blocks", label: tr("Blocks") },
     { value: "items", label: tr("Chests") },
@@ -797,10 +798,10 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
           <div className="map-bar">
             {mapped && (
               <IconButton
-                icon={shownTab ? "panel-close" : "panel-open"}
-                label={shownTab ? tr("Hide the panel") : tr("Show the panel")}
-                aria-expanded={!!shownTab}
-                onClick={() => showDock(shownTab ? null : lastTab.current)}
+                icon={shownTabs.length ? "panel-close" : "panel-open"}
+                label={shownTabs.length ? tr("Hide the panel") : tr("Show the panel")}
+                aria-expanded={!!shownTabs.length}
+                onClick={() => setDockTabs(shownTabs.length ? [] : lastTabs.current)}
               />
             )}
             {worldTree.length > 0 && (
@@ -831,22 +832,36 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                 }}
               />
             )}
+            {mapped && (
+              <div className="map-bar-parts" role="group" aria-label={tr("Map panel")}>
+                {dockKinds.map((one) => (
+                  <Button key={one.value} icon={one.icon} className={shownTabs.includes(one.value) ? "on" : ""} aria-pressed={shownTabs.includes(one.value)} onClick={() => flipDock(one.value)}>
+                    {one.label}
+                  </Button>
+                ))}
+              </div>
+            )}
             <div ref={setBarSlot} className="map-bar-tools" />
             <DropdownMenu trigger={<IconButton icon="dots" label={tr("More")} />} items={moreItems} />
           </div>
           <div className="map-body">
-          {mapped && shownTab && (
+          {mapped && shownTabs.length > 0 && (
             <aside className="map-dock" aria-label={tr("Map panel")}>
-              <FilterTabs label={tr("Map panel")} value={shownTab} options={dockTabs} onChange={showDock} />
-              <div className="map-dock-body">
+              <div ref={dockBody} className="map-dock-body">
+                {shownTabs.map((shownTab) => (
+                <div key={shownTab} className="map-dock-slot">
                 {shownTab === "places" && (
                   <PlacesPanel
+                    people={people}
+                    realm={mapRealm}
+                    onPerson={(pin) => (pin.realm && pin.realm !== mapRealm ? void goAcross(pin) : goToDeath(pin))}
                     pins={mapPins}
                     onFocus={(x, z) => goToDeath({ x, z })}
                     onWatch={
                       running
                         ? (pin, eyes) => {
-                            if (deep && stage.current.watch) stage.current.watch({ name: pin.label, eyes });
+                            if (pin.realm && pin.realm !== mapRealm) void goAcross(pin, { name: pin.label, eyes });
+                            else if (deep && stage.current.watch) stage.current.watch({ name: pin.label, eyes });
                             else setDeep({ center: { x: Math.round(pin.x), z: Math.round(pin.z) }, span: 48, tilted: true, first: { name: pin.label, eyes } });
                           }
                         : null
@@ -918,7 +933,7 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                 )}
                 {shownTab === "time" && !deep && needs3d(tr("See how the land looked before, in 3D."))}
                 {shownTab === "build" && !deep && needs3d(tr("Place blocks, copy buildings or have the agent build, in 3D."))}
-                <div ref={setDockSlot} className="map-dock-slot" />
+                <div ref={dockRefs[shownTab]} className="map-dock-slot" />
                 {shownTab === "time" && blockLogOn && (
                   <MapPanel title={tr("Timelapse")}>
                     <p>{tr("Watch the place on screen being built and save it as a video. To pick an exact area, right-drag on the 2D map.")}</p>
@@ -927,6 +942,8 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                     </Button>
                   </MapPanel>
                 )}
+                </div>
+                ))}
               </div>
             </aside>
           )}
@@ -1036,7 +1053,9 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   playerMenu.pin.label,
                   null,
                   (first) => {
-                    if (first && deep && stage.current.watch) stage.current.watch(first);
+                    const { pin } = playerMenu;
+                    if (first && pin.realm && pin.realm !== mapRealm) void goAcross(pin, first);
+                    else if (first && deep && stage.current.watch) stage.current.watch(first);
                     else if (first) setDeep({ center: { x: Math.round(playerMenu.pin.x), z: Math.round(playerMenu.pin.z) }, span: 48, tilted: true, first });
                   },
                   () => {
@@ -1070,6 +1089,17 @@ export function WorldsPage({ server, onInstallAddon }: { server: WorldsServer; o
                   span={deep.span}
                   tilted={deep.tilted}
                   first={deep.first}
+                  people={(live?.players ?? []).map((one) => one.name)}
+                  onFollow={async (next, world, x, z) => {
+                    const realm = blockRealm(world);
+                    if (!realmList.includes(realm)) {
+                      const list = await commands.listWorlds(server.id).catch(() => worlds);
+                      if (!list.some((one) => (one.realm || "overworld") === realm)) return false;
+                      setWorlds(list);
+                    }
+                    await goAcross({ x, z, realm }, next);
+                    return true;
+                  }}
                   landing={deep.landing ?? (mapRealm === "nether" ? 1 : undefined)}
                   realms={realmList}
                   onCross={(way) => void drawMap(way.realm).then(() => setDeep({ center: { x: way.x, z: way.z }, span: 64, tilted: true, landing: way.reach }))}

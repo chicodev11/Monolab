@@ -7,7 +7,7 @@ import { Fragment, Suspense, useEffect, useState, type CSSProperties, type React
 import { commands } from "../lib/ipc";
 import { liveSupported } from "../lib/liveSessions";
 import { onWeb, onMonolink, monolinkTeam } from "../lib/bridge";
-import { type ContextItem } from "../components/ui/ContextMenu";
+import { ContextMenu, type ContextItem } from "../components/ui/ContextMenu";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Icon } from "../components/ui/Icon";
 import { Dropdown } from "../components/ui/Dropdown";
@@ -21,7 +21,7 @@ import { MatchDialog } from "../components/dialogs/MatchDialog";
 import { DiskDialog } from "../components/dialogs/DiskDialog";
 import { UpdateDialog } from "../components/dialogs/UpdateDialog";
 import { tr, trBack } from "../lib/i18n";
-import { EmptyState, List, ListRow, FilterTabs, DropdownMenu, SearchField, Banner, ListHeader } from "../components/primitives";
+import { EmptyState, List, ListRow, FilterTabs, DropdownMenu, SearchField, Banner, ListHeader, SegmentedControl } from "../components/primitives";
 import { consoleTokens } from "../lib/console/consoleTokens";
 import { ConsoleLevels, ConsoleOutput } from "../components/console/ConsoleOutput";
 import { LogNarrowMenu } from "../components/console/LogNarrowMenu";
@@ -34,6 +34,7 @@ import { TestServerCard } from "../components/servers/TestServerCard";
 import { NetworkPage } from "../components/servers/NetworkPage";
 import { MonitorPage } from "../components/servers/MonitorPage";
 import { AddonPage } from "../components/servers/AddonPage";
+import { AddonGrid } from "../components/servers/AddonGrid";
 import { PropertiesPage } from "../components/servers/PropertiesPage";
 import { ResourceCards } from "../components/servers/ResourceCards";
 import { TrashButton } from "../components/ui/TrashButton";
@@ -50,6 +51,8 @@ import type { AppController } from "./useAppController";
 export function AddonsPage({ app }: { app: AppController }) {
   const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDesc, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkingUpdates, closeFile, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, holdAddonDrag, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, markAddonDragged, modelShown, moreTreeRows, moveEntries, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, propsReload, propsTab, putCommand, refresh, refreshAddons, removeAddon, reloadSshHosts, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonFilter, setAddonQuery, setAddonDesc, setAddonSort, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setSettingsTab, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleAddon, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, zipEntries } = app;
   const [addonView, setAddonView] = useState(() => localStorage.getItem("monolab-addon-view") ?? "none");
+  const [addonLook, setAddonLook] = useState<"grid" | "rows">(() => (localStorage.getItem("monolab-addon-look") === "rows" ? "rows" : "grid"));
+  const [addonMenu, setAddonMenu] = useState<{ fileName: string; x: number; y: number } | null>(null);
   const [folded, setFolded] = useState<string[]>([]);
   const [wideConsole, setWideConsole] = useState(false);
   const [matching, setMatching] = useState(false);
@@ -92,8 +95,34 @@ export function AddonsPage({ app }: { app: AppController }) {
   const addonPath = (one: { kind: string; fileName: string }) => `${selected?.path}\\${one.kind === "plugin" ? "plugins" : "mods"}\\${one.fileName}`;
   const boxes = boxed ? [...new Set(shownAddons.map(boxOf))].sort((a, b) => (addonView === "state" ? 0 : Number(a === tr("No group")) - Number(b === tr("No group")) || a.localeCompare(b, "en"))) : [""];
   const laidAddons = boxed ? boxes.flatMap((box) => (folded.includes(box) ? [] : shownAddons.filter((one) => boxOf(one) === box))) : shownAddons;
+  const pickAddon = (fileName: string) => setPickedAddons((current) => (current.includes(fileName) ? current.filter((name) => name !== fileName) : [...current, fileName]));
+  const addonItems = (one: (typeof shownAddons)[number]): ContextItem[] => {
+    const card = addonCards[one.fileName];
+    const picked = pickedAddons.includes(one.fileName);
+    return [
+      { label: one.enabled ? tr("Disable") : tr("Enable"), icon: one.enabled ? "power-off" : "power", onSelect: () => void toggleAddon(one, card?.title || one.name) },
+      { label: picked ? tr("Deselect") : tr("Select"), icon: "check", onSelect: () => pickAddon(one.fileName) },
+      "-",
+      ...(card?.projectId || marketFileOf(one) ? [{ label: tr("View project"), icon: "info" as const, onSelect: () => openInstalledProject(one) }] : []),
+      ...(card?.projectId ? [{ label: tr("Open in browser"), icon: "external" as const, onSelect: () => void app.openExternal(`https://modrinth.com/project/${card.projectId}`) }] : []),
+      ...(addonUpdateBy.has(one.fileName) ? [{ label: tr("Update"), icon: "import" as const, onSelect: () => openUpdatePlan([one.fileName]) }] : []),
+      { label: tr("Change version"), icon: "tag", onSelect: () => void openVersionPick(one) },
+      ...(!onWeb
+        ? [{
+            label: tr("Show in folder"),
+            icon: "folder",
+            onSelect: () => void revealItemInDir(addonPath(one)).catch(tellProblem),
+            shift: { label: tr("Copy path"), icon: "copy", onSelect: () => void copyText(addonPath(one)) },
+          }]
+        : []),
+      "-",
+      { label: tr("Move to trash"), icon: "trash", danger: true, onSelect: () => void deleteAddon(one) },
+    ];
+  };
+  const menuAddon = addonMenu && shownAddons.find((one) => one.fileName === addonMenu.fileName);
   return selected && (
     <>
+      {addonMenu && menuAddon && <ContextMenu x={addonMenu.x} y={addonMenu.y} head={<strong>{addonCards[menuAddon.fileName]?.title || menuAddon.name}</strong>} items={addonItems(menuAddon)} onClose={() => setAddonMenu(null)} />}
       {toolLoading && (
         <div className="tool-loading">
           {[1, 2, 3, 4].map((n) => (
@@ -1247,6 +1276,18 @@ export function AddonsPage({ app }: { app: AppController }) {
                   { value: "state", label: tr("Enabled / disabled") },
                 ]}
               />
+              <SegmentedControl
+                className="addon-look"
+                value={addonLook}
+                options={[
+                  { value: "grid", label: <span aria-label={tr("Cards")} data-tip={tr("Cards")}><Icon name="grid" /></span> },
+                  { value: "rows", label: <span aria-label={tr("List")} data-tip={tr("List")}><Icon name="list" /></span> },
+                ]}
+                onChange={(next) => {
+                  setAddonLook(next);
+                  localStorage.setItem("monolab-addon-look", next);
+                }}
+              />
             </div>
             </div>
           )}
@@ -1389,7 +1430,39 @@ export function AddonsPage({ app }: { app: AppController }) {
           )}
 
           <div className="addon-drop">
-          {tabAddons.length ? (
+          {tabAddons.length && addonLook === "grid" ? (
+            <AddonGrid
+              label={addonTab === "plugin" ? tr("Plugins") : tr("Mods")}
+              picking={pickedAddons.length > 0}
+              tiles={boxes.map((box) => ({
+                name: box,
+                list: (boxed ? shownAddons.filter((one) => boxOf(one) === box) : shownAddons).map((one) => {
+                  const card = addonCards[one.fileName];
+                  const clientOnly = isClientOnly(one, card);
+                  const warn = clientOnly || !!card?.warn;
+                  const fit = card?.compatibility ?? one.compatibility;
+                  const update = addonUpdateBy.get(one.fileName);
+                  return {
+                    fileName: one.fileName,
+                    title: card?.title || one.name,
+                    detail: [one.version, card?.projectId ? "Modrinth" : marketFileOf(one) ? "Pumpkin Market" : tr("Local file")].filter(Boolean).join(" · "),
+                    note: warn && fit ? trBack(fit) : card?.summary || one.fileName.replace(/\.disabled$/, ""),
+                    warn: warn && !!fit,
+                    icon: one.icon || card?.iconUrl || null,
+                    enabled: one.enabled,
+                    picked: pickedAddons.includes(one.fileName),
+                    update: update ? `${tr("New version")} ${update.newVersion}` : "",
+                  };
+                }),
+              }))}
+              onFlip={(fileName) => {
+                const one = shownAddons.find((it) => it.fileName === fileName);
+                if (one) void toggleAddon(one, addonCards[fileName]?.title || one.name);
+              }}
+              onPick={pickAddon}
+              onMenu={(fileName, x, y) => setAddonMenu({ fileName, x, y })}
+            />
+          ) : tabAddons.length ? (
             <List
               className="addon-list"
               columns="minmax(150px, 320px)"
@@ -1503,6 +1576,10 @@ export function AddonsPage({ app }: { app: AppController }) {
                     selected={picked}
                     key={`${one.kind}-${one.fileName}`}
                     data-addon-index={index}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      setAddonMenu({ fileName: one.fileName, x: event.clientX, y: event.clientY });
+                    }}
                     onClick={card?.projectId || marketFileOf(one) ? () => openInstalledProject(one) : undefined}
                     leading={
                     <>
@@ -1592,25 +1669,9 @@ export function AddonsPage({ app }: { app: AppController }) {
                         <span />
                       </label>
                       <TrashButton onTrash={(sure) => void deleteAddon(one, sure)} />
-                      <DropdownMenu
-                        trigger={
-                          <button type="button" className="icon-button" aria-label={tr("More")} data-tip={tr("More")}>
-                            <Icon name="more" />
-                          </button>
-                        }
-                        items={[
-                          ...(update ? [{ label: tr("Update"), icon: "import" as const, onSelect: () => openUpdatePlan([one.fileName]) }] : []),
-                          { label: tr("Change version"), icon: "tag", onSelect: () => void openVersionPick(one) },
-                          ...(!onWeb
-                            ? [{
-                                label: tr("Show in folder"),
-                                icon: "folder",
-                                onSelect: () => void revealItemInDir(addonPath(one)).catch(tellProblem),
-                                shift: { label: tr("Copy path"), icon: "copy", onSelect: () => void copyText(addonPath(one)) },
-                              }]
-                            : []),
-                        ]}
-                      />
+                      <button type="button" className="icon-button" aria-label={tr("More")} data-tip={tr("More")} onClick={(event) => openRunMenu(event, addonItems(one))}>
+                        <Icon name="more" />
+                      </button>
                     </>
                     }
                   />

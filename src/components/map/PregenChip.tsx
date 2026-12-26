@@ -17,7 +17,7 @@ export function PregenChip({
   const act = async (action: "pause" | "continue" | "cancel") => {
     setBusy(true);
     try {
-      await commands.chunkyRun(
+      await commands.pregenRun(
         serverId,
         action,
         pregen.world,

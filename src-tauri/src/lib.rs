@@ -686,6 +686,7 @@ struct AddonCard {
     file_name: String,
     project_id: String,
     title: String,
+    summary: String,
     icon_url: Option<String>,
     compatibility: String,
     warn: bool,
@@ -1006,13 +1007,13 @@ struct LoadedChunks {
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-struct ChunkyStatus {
+struct PregenStatus {
+    ready: bool,
     installed: bool,
-    tool: String,
-    folder: String,
+    available: bool,
     worlds: Vec<String>,
     spawn: Option<[i32; 2]>,
-    progress: Option<world::chunky::ChunkyProgress>,
+    progress: Option<world::pregen::PregenProgress>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -1844,7 +1845,7 @@ pub fn run() {
             map_index: Arc::new(Mutex::new(HashMap::new())),
             resource_history: Arc::new(Mutex::new(HashMap::new())),
             spark_reports: Arc::new(Mutex::new(HashMap::new())),
-            chunky: Arc::new(Mutex::new(HashMap::new())),
+            pregen: Arc::new(Mutex::new(HashMap::new())),
             chunk_stats: Arc::new(Mutex::new(HashMap::new())),
             chunk_entities: Arc::new(Mutex::new(HashMap::new())),
             chunk_folders: Arc::new(Mutex::new(HashMap::new())),

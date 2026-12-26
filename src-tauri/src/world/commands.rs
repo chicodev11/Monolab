@@ -276,68 +276,53 @@ fn loaded_from_text(text: &str) -> Option<LoadedChunks> {
     (age < 30_000.0).then_some(found)
 }
 
-async fn chunky_folder_and_jar(app: &AppHandle, instance: &ServerInstance) -> (String, String) {
-    for folder in ["plugins", "mods"] {
-        let names: Vec<String> = if is_far(instance) {
-            far_list(app, instance, folder).await.unwrap_or_default().into_iter().filter(|one| !one.directory).map(|one| one.name).collect()
-        } else {
-            fs::read_dir(Path::new(&instance.path).join(folder))
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|one| one.file_name().to_string_lossy().to_string())
-                .collect()
-        };
-        if names.iter().any(|name| world::chunky::is_chunksmith_jar(name)) {
-            return (folder.to_string(), "chunksmith".into());
-        }
-        if names.iter().any(|name| world::chunky::is_chunky_jar(name)) {
-            return (folder.to_string(), "chunky".into());
-        }
-    }
-    let folder = if matches!(instance.core.as_str(), "Paper" | "Purpur" | "Folia" | "Leaf") { "plugins" } else { "mods" };
-    (folder.to_string(), String::new())
-}
-
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn chunky_status(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<ChunkyStatus, String> {
+pub(crate) async fn pregen_status(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<PregenStatus, String> {
     let instance = instance_by_id(&app, &id)?;
-    let (folder, tool) = chunky_folder_and_jar(&app, &instance).await;
-    let installed = !tool.is_empty();
-    let level = if is_far(&instance) {
-        far_read(&app, &instance, "server.properties")
-            .await
-            .ok()
-            .and_then(|text| text.lines().find_map(|line| line.trim().strip_prefix("level-name=")).map(|value| value.trim().to_string()))
-            .filter(|value| !value.is_empty())
-            .unwrap_or_else(|| "world".into())
-    } else {
-        level_name_of(&instance)
-    };
-    let worlds = ["overworld", "nether", "end"].iter().map(|realm| world::chunky::world_name(&instance.core, &level, realm)).collect();
+    let addon = addon_status(app.clone(), state.clone(), id.clone()).await?;
     let spawn = if is_far(&instance) {
         None
     } else {
-        world::nbt::read_level_data(&Path::new(&instance.path).join(&level).join("level.dat"))
+        world::nbt::read_level_data(&Path::new(&instance.path).join(level_name_of(&instance)).join("level.dat"))
             .ok()
             .map(|data| [data.spawn[0], data.spawn[2]])
     };
-    let progress = state.chunky.locked().get(&id).cloned();
-    Ok(ChunkyStatus { installed, tool, folder, worlds, spawn, progress })
+    let mut progress = state.pregen.locked().get(&id).cloned();
+    let on = server_on(&app, state.inner(), &id)?;
+    if !on {
+        state.pregen.locked().remove(&id);
+        progress = None;
+    }
+    if progress.is_none() {
+        progress = map_web_read(&app, &instance, "pregen.json").await.and_then(|text| world::pregen::read_held(&text, unix_now()));
+        if let Some(found) = progress.as_mut().filter(|_| !on) {
+            found.state = "paused".into();
+        } else if let Some(found) = &progress {
+            state.pregen.locked().entry(id).or_insert_with(|| found.clone());
+        }
+    }
+    Ok(PregenStatus {
+        ready: addon.installed_version.unwrap_or(0) >= world::pregen::FIRST_ADDON,
+        installed: addon.installed,
+        available: addon.supported && addon.latest_version >= world::pregen::FIRST_ADDON,
+        worlds: world::pregen::WORLDS.map(String::from).to_vec(),
+        spawn,
+        progress,
+    })
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn chunky_progress(state: State<'_, AppState>, id: String) -> Option<world::chunky::ChunkyProgress> {
-    let found = state.chunky.locked().get(&id).cloned()?;
+pub(crate) fn pregen_progress(state: State<'_, AppState>, id: String) -> Option<world::pregen::PregenProgress> {
+    let found = state.pregen.locked().get(&id).cloned()?;
     (found.state != "finished" || unix_now().saturating_sub(found.at) < 10).then_some(found).filter(|one| one.state != "cancelled")
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn chunky_run(
+pub(crate) async fn pregen_run(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
@@ -353,61 +338,39 @@ pub(crate) async fn chunky_run(
     if !server_on(&app, state.inner(), &id)? {
         return Err("Start the server first. The pre-generator runs inside the server.".into());
     }
-    let (_, tool) = chunky_folder_and_jar(&app, &instance).await;
-    let root = world::chunky::command_root(&tool);
     let world = world.trim().to_string();
     if world.is_empty() || world.chars().any(|one| one.is_whitespace() || one.is_control()) {
         return Err("The world name is malformed.".into());
     }
-    let lines: Vec<String> = match action.as_str() {
+    let order = match action.as_str() {
         "start" => {
             let radius_z = if radius_z == 0 { radius } else { radius_z };
             if radius == 0 || radius > 100_000 || radius_z > 100_000 {
                 return Err("Choose a radius between 1 and 100,000 blocks.".into());
             }
-            let shape = match shape.as_str() {
-                "circle" => "circle",
-                "rectangle" if radius_z != radius => "rectangle",
-                _ => "square",
-            };
-            let size = if shape == "rectangle" { format!("{radius} {radius_z}") } else { radius.to_string() };
-            vec![
-                format!("{root} world {world}"),
-                format!("{root} center {x} {z}"),
-                format!("{root} radius {size}"),
-                format!("{root} shape {shape}"),
-                format!("{root} start"),
-            ]
+            if state.pregen.locked().get(&id).is_some_and(|one| one.state == "running") {
+                return Err("Chunks are already being generated.".into());
+            }
+            format!("start {world} {x} {z} {radius} {radius_z} {}", if shape == "circle" { "circle" } else { "square" })
         }
-        "pause" => vec![format!("{root} pause")],
-        "continue" => vec![format!("{root} continue")],
-        "cancel" => vec![format!("{root} cancel"), format!("{root} confirm")],
+        "pause" | "continue" | "cancel" => action.clone(),
         _ => return Err("Unknown pre-generation action.".into()),
     };
-    for line in &lines {
-        say_to(&app, state.inner(), &instance.id, line);
-        tokio::time::sleep(Duration::from_millis(250)).await;
+    let before = state.pregen.locked().remove(&id);
+    say_to(&app, state.inner(), &instance.id, &format!("monolab pregen {order}"));
+    let mut answered = false;
+    for _ in 0..50 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if state.pregen.locked().contains_key(&id) {
+            answered = true;
+            break;
+        }
     }
-    if action == "cancel" {
-        state.chunky.locked().remove(&id);
-    }
-    if action == "start" {
-        state.chunky.locked().insert(
-            id.clone(),
-            world::chunky::ChunkyProgress {
-                world: world.clone(),
-                state: "running".into(),
-                at: unix_now(),
-                area: Some(world::chunky::ChunkyArea {
-                    x,
-                    z,
-                    rx: radius,
-                    rz: if radius_z == 0 { radius } else { radius_z },
-                    round: shape == "circle",
-                }),
-                ..Default::default()
-            },
-        );
+    if !answered {
+        if let Some(before) = before {
+            state.pregen.locked().insert(id, before);
+        }
+        return Err("The add-on didn't answer. If you just updated it, restart the server. The console may say more.".into());
     }
     record_audit(&app, &id, "Server", "Chunk pre-generation", &format!("{action} · {world}"));
     Ok(())

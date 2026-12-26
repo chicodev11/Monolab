@@ -119,6 +119,7 @@ pub(crate) async fn enrich_addons(app: AppHandle, id: String) -> Result<Vec<Addo
                     file_name: addon.file_name.clone(),
                     project_id: project.to_string(),
                     title: card.title.clone(),
+                    summary: card.summary.clone(),
                     icon_url: card.icon.clone(),
                     compatibility,
                     warn,

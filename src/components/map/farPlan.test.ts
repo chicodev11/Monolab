@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnsOf, farPlan, MOST_FAR, outdated, REGION, spanOf, stepAt, VOID } from "./farPlan";
+import { coarseTop, columnsOf, farPlan, MOST_FAR, outdated, REGION, spanOf, stepAt, VOID } from "./farPlan";
 
 function text(step: number, height: (x: number, z: number) => number, color: [number, number, number] = [100, 120, 80]) {
   const side = REGION / step;
@@ -87,4 +87,11 @@ describe("columnsOf", () => {
     expect(made.parts[5]).toMatchObject({ x: 128, z: 128, size: 128 });
     expect(made.parts.reduce((sum, one) => sum + one.quads, 0)).toBe(made.list.length / 3);
   });
+});
+
+it("the coarse ground gives a height for any spot and nothing where there is no land", () => {
+  const heights = new Int16Array(16 * 16).fill(70);
+  heights[17] = VOID;
+  expect(coarseTop(heights, 32, 0, 0)).toBe(71);
+  expect(coarseTop(heights, 32, 40, 40)).toBeNull();
 });

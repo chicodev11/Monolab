@@ -121,7 +121,10 @@ struct Drive {
     since: Option<Instant>,
     seen: bool,
     stopping: bool,
+    sent: Option<Instant>,
 }
+
+const UNWATCHED: Duration = Duration::from_secs(2);
 
 pub fn drive_start(id: &str, uuid: &str) -> Result<(String, u64), String> {
     let uuid = player_id(uuid).ok_or("That player can't be found.")?;
@@ -150,6 +153,9 @@ pub fn drive_send(id: &str, uuid: &str, lines: Vec<String>) -> bool {
     let mut held = feed.held.locked();
     if held.drive.as_ref().is_none_or(|one| one.uuid != uuid || one.stopping) {
         return false;
+    }
+    if let Some(drive) = held.drive.as_mut() {
+        drive.sent = Some(Instant::now());
     }
     held.orders.retain(|one| !one.starts_with("drive go "));
     if held.orders.len() < MOST_ORDERS {
@@ -192,6 +198,7 @@ pub fn drive_end(id: &str, uuid: &str, turn: u64) -> Option<String> {
             None
         }
         Some((_, end)) if !end.is_empty() && !drive.settling() => Some(end),
+        None if !drive.stopping && drive.sent.is_some_and(|at| at.elapsed() < UNWATCHED) => None,
         _ if drive.seen || drive.stopping => Some("stopped".into()),
         _ => None,
     }

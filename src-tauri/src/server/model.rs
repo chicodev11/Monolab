@@ -444,7 +444,7 @@ pub(crate) struct AppState {
     pub(crate) map_index: Arc<Mutex<MapIndex>>,
     pub(crate) resource_history: Arc<Mutex<HashMap<String, VecDeque<ResourceSample>>>>,
     pub(crate) spark_reports: Arc<Mutex<HashMap<String, server::spark::SparkReport>>>,
-    pub(crate) chunky: Arc<Mutex<HashMap<String, world::chunky::ChunkyProgress>>>,
+    pub(crate) pregen: Arc<Mutex<HashMap<String, world::pregen::PregenProgress>>>,
     pub(crate) chunk_stats: Arc<Mutex<HashMap<RegionKey, Arc<world::chunkstats::RegionStats>>>>,
     pub(crate) chunk_entities: Arc<Mutex<HashMap<RegionKey, Arc<world::chunkstats::Grid>>>>,
     pub(crate) chunk_folders: Arc<Mutex<HashMap<(String, String), ChunkFolder>>>,

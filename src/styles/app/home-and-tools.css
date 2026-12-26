@@ -162,12 +162,9 @@
 .trim-report span { font-size: var(--fs-label); color: var(--text-3); }
 .trim-report strong { font-size: var(--fs-card); font-weight: 600; }
 .pregen-dialog { width: min(760px, 100%); }
-.pregen-install { display: grid; gap: 12px; padding: 16px; border-radius: var(--r-md); background: var(--panel-2); }
-.pregen-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.pregen-tool { display: grid; gap: 8px; align-content: start; justify-items: start; padding: 12px; border-radius: var(--r-md); background: var(--raise); }
-.pregen-tool small { font-size: var(--fs-label); line-height: 1.45; }
-.pregen-tool .button { margin-top: 4px; }
+.pregen-install { display: grid; gap: 12px; justify-items: start; padding: 16px; border-radius: var(--r-md); background: var(--panel-2); }
 .pregen-install p { margin: 0; }
+.pregen-fields input { height: 40px; }
 .pregen-fields { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 12px; align-items: end; }
 .pregen-fields label, .pregen-shape { display: grid; gap: 8px; font-size: var(--fs-body); color: var(--text-2); }
 .pregen-shape { grid-column: 1 / -1; justify-items: start; }

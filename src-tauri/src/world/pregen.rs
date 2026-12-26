@@ -2,7 +2,7 @@ use serde::Serialize;
 
 #[derive(Clone, Debug, Default, Serialize, specta::Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct ChunkyArea {
+pub struct PregenArea {
     pub x: i32,
     pub z: i32,
     pub rx: u32,
@@ -12,7 +12,7 @@ pub struct ChunkyArea {
 
 #[derive(Clone, Debug, Default, Serialize, specta::Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct ChunkyProgress {
+pub struct PregenProgress {
     pub world: String,
     pub state: String,
     pub percent: f64,
@@ -21,35 +21,44 @@ pub struct ChunkyProgress {
     pub rate: f64,
     pub at: u64,
     pub current: Option<[i32; 2]>,
-    pub area: Option<ChunkyArea>,
+    pub area: Option<PregenArea>,
 }
 
-fn realm_of(world: &str) -> &str {
-    if world.ends_with("nether") {
-        "nether"
-    } else if world.ends_with("the_end") {
-        "end"
-    } else {
-        "overworld"
-    }
+#[derive(serde::Deserialize)]
+struct Held {
+    world: String,
+    x: i32,
+    z: i32,
+    rx: u32,
+    rz: u32,
+    round: bool,
+    before: u64,
+    total: u64,
+    going: bool,
 }
 
-fn same_world(one: &str, other: &str) -> bool {
-    one == other || ((one.starts_with("minecraft:") || other.starts_with("minecraft:")) && realm_of(one) == realm_of(other))
+pub fn read_held(text: &str, now: u64) -> Option<PregenProgress> {
+    let held: Held = serde_json::from_str(text).ok()?;
+    Some(PregenProgress {
+        world: held.world,
+        state: if held.going { "running" } else { "paused" }.into(),
+        percent: held.before as f64 * 100.0 / held.total.max(1) as f64,
+        chunks: held.before,
+        at: now,
+        area: Some(PregenArea { x: held.x, z: held.z, rx: held.rx, rz: held.rz, round: held.round }),
+        ..Default::default()
+    })
 }
 
-impl ChunkyProgress {
-    pub fn after(mut self, old: Option<&ChunkyProgress>) -> ChunkyProgress {
-        if let Some(old) = old.filter(|old| same_world(&old.world, &self.world)) {
-            self.area = self.area.or_else(|| old.area.clone());
-            self.current = self.current.or(old.current);
-            if self.state == "paused" {
-                self.percent = self.percent.max(old.percent);
-                self.chunks = self.chunks.max(old.chunks);
-            }
-        }
-        self
-    }
+fn area_of(line: &str) -> Option<PregenArea> {
+    let mut parts = after(line, "Area:")?.split_whitespace();
+    Some(PregenArea {
+        x: parts.next()?.parse().ok()?,
+        z: parts.next()?.parse().ok()?,
+        rx: parts.next()?.parse().ok()?,
+        rz: parts.next()?.parse().ok()?,
+        round: parts.next()? == "circle",
+    })
 }
 
 fn chunk_of(line: &str) -> Option<[i32; 2]> {
@@ -73,29 +82,24 @@ fn world_of(line: &str, verb: &str) -> Option<String> {
     Some(word.trim_end_matches(['.', ',']).to_string())
 }
 
-pub fn read_line(line: &str, now: u64) -> Option<ChunkyProgress> {
-    if (!line.contains("Chunky") && !line.contains("Task ")) || line.contains(" regions (") {
+pub fn read_line(line: &str, now: u64) -> Option<PregenProgress> {
+    if line.contains('<') {
         return None;
     }
     let states = [
-        ("Task running for ", "running"),
-        ("Task finished for ", "finished"),
-        ("Task started for ", "running"),
-        ("Task paused for ", "paused"),
-        ("Task stopped for ", "paused"),
-        ("Task cancelled for ", "cancelled"),
+        ("Pregen running for ", "running"),
+        ("Pregen finished for ", "finished"),
+        ("Pregen paused for ", "paused"),
+        ("Pregen cancelled for ", "cancelled"),
     ];
     let (verb, state) = states.iter().find(|(verb, _)| line.contains(verb))?;
-    let world = world_of(line, verb)?;
-    let mut out = ChunkyProgress { world, state: (*state).to_string(), at: now, ..Default::default() };
+    let mut out =
+        PregenProgress { world: world_of(line, verb)?, state: (*state).to_string(), at: now, area: area_of(line), ..Default::default() };
     if let Some(rest) = after(line, "Processed:") {
         out.chunks = number(rest).unwrap_or(0.0) as u64;
     }
     if let Some(open) = line.find("chunks (") {
         out.percent = number(&line[open + 8..]).unwrap_or(0.0);
-    }
-    if *state == "finished" {
-        out.percent = 100.0;
     }
     if let Some(rest) = after(line, "ETA:") {
         out.eta = rest.split(',').next().unwrap_or("").trim().to_string();
@@ -107,83 +111,39 @@ pub fn read_line(line: &str, now: u64) -> Option<ChunkyProgress> {
     Some(out)
 }
 
-pub fn world_name(core: &str, level: &str, realm: &str) -> String {
-    let bukkit = matches!(core, "Paper" | "Purpur" | "Folia" | "Leaf" | "Spigot" | "Bukkit");
-    match (bukkit, realm) {
-        (true, "nether") => format!("{level}_nether"),
-        (true, "end") => format!("{level}_the_end"),
-        (true, _) => level.to_string(),
-        (false, "nether") => "minecraft:the_nether".into(),
-        (false, "end") => "minecraft:the_end".into(),
-        (false, _) => "minecraft:overworld".into(),
-    }
-}
-
-pub fn is_chunky_jar(name: &str) -> bool {
-    let lower = name.to_lowercase();
-    lower.starts_with("chunky") && !lower.starts_with("chunkyborder") && (lower.ends_with(".jar"))
-}
-
-pub fn is_chunksmith_jar(name: &str) -> bool {
-    let lower = name.to_lowercase();
-    lower.starts_with("chunksmith") && lower.ends_with(".jar")
-}
-
-pub fn command_root(tool: &str) -> &'static str {
-    if tool == "chunksmith" {
-        "cs"
-    } else {
-        "chunky"
-    }
-}
+pub const FIRST_ADDON: u32 = 55;
+pub const WORLDS: [&str; 3] = ["minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"];
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn reads_chunky_progress_lines() {
-        let line = "[12:00:01 INFO]: [Chunky] Task running for world. Processed: 2,304 chunks (14.40%), ETA: 0:00:59, Rate: 214.8 cps, Current: -13, 6";
+    fn reads_progress_lines() {
+        let line = "[12:00:01 INFO]: [Monolab] Pregen running for minecraft:overworld. Processed: 2304 chunks (14.40%), ETA: 0:00:59, Rate: 214.8 cps, Current: -13, 6, Area: 5 -9 100 200 circle";
         let one = read_line(line, 5).unwrap();
-        assert_eq!(one.world, "world");
-        assert_eq!(one.state, "running");
-        assert_eq!(one.chunks, 2304);
-        assert!((one.percent - 14.4).abs() < 0.001);
+        assert_eq!((one.world.as_str(), one.state.as_str(), one.chunks), ("minecraft:overworld", "running", 2304));
+        assert!((one.percent - 14.4).abs() < 0.001 && (one.rate - 214.8).abs() < 0.001);
         assert_eq!(one.eta, "0:00:59");
         assert_eq!(one.current, Some([-13, 6]));
-        let area = ChunkyArea { x: 5, z: 9, rx: 100, rz: 100, round: false };
-        let asked = ChunkyProgress { world: "minecraft:overworld".into(), area: Some(area.clone()), ..Default::default() };
-        assert_eq!(one.clone().after(Some(&asked)).area, Some(area));
-        let nether = ChunkyProgress { world: "minecraft:the_nether".into(), ..asked };
-        assert_eq!(one.clone().after(Some(&nether)).area, None);
-        let paused = read_line("[Chunky] Task paused for world.", 7).unwrap().after(Some(&one));
-        assert!((paused.percent - 14.4).abs() < 0.001 && paused.current == Some([-13, 6]));
-        assert!((one.rate - 214.8).abs() < 0.001);
-        let done = read_line("[Chunky] Task finished for minecraft:the_nether. Processed: 16000 chunks (100.00%), Total time: 0:01:14", 6)
-            .unwrap();
-        assert_eq!(done.world, "minecraft:the_nether");
-        assert_eq!(done.state, "finished");
-        assert_eq!(done.percent, 100.0);
-        assert_eq!(read_line("[Chunky] Task paused for world_nether.", 7).unwrap().state, "paused");
-        assert_eq!(read_line("[Chunky] Task cancelled for world.", 7).unwrap().world, "world");
+        assert_eq!(one.area, Some(PregenArea { x: 5, z: -9, rx: 100, rz: 200, round: true }));
+        assert_eq!(read_line("[Monolab] Pregen cancelled for minecraft:the_nether.", 7).unwrap().world, "minecraft:the_nether");
+        assert_eq!(
+            read_line("[Monolab] Pregen paused for minecraft:the_end. Processed: 0 chunks (0.00%), Area: 0 0 64 64 square", 7)
+                .unwrap()
+                .state,
+            "paused"
+        );
         assert!(read_line("[12:00:01 INFO]: Done (3.2s)!", 1).is_none());
-        let smith = read_line("[Chunksmith] Task running for minecraft:overworld. Processed: 1,024 chunks (3.20%), ETA: 0:04:10, Rate: 43.9 cps, Current: 4, -2 -- 300 already generated (skipped), 724 newly generated", 9).unwrap();
-        assert_eq!(smith.chunks, 1024);
-        assert_eq!(smith.current, Some([4, -2]));
-        assert!((smith.rate - 43.9).abs() < 0.001);
-        assert!(read_line("[Chunksmith] Task running for world. Processed: 12 regions (40.00%)", 9).is_none());
+        assert!(read_line("<Someone> Pregen running for minecraft:overworld.", 1).is_none());
     }
 
     #[test]
-    fn names_worlds_per_core() {
-        assert_eq!(world_name("Paper", "world", "nether"), "world_nether");
-        assert_eq!(world_name("Fabric", "world", "end"), "minecraft:the_end");
-        assert!(is_chunky_jar("Chunky-Bukkit-1.4.40.jar"));
-        assert!(!is_chunky_jar("ChunkyBorder-1.2.jar"));
-        assert!(!is_chunky_jar("Chunky-1.4.jar.disabled"));
-        assert!(is_chunksmith_jar("Chunksmith-NeoForge-4.6.0.jar"));
-        assert!(!is_chunky_jar("Chunksmith-NeoForge-4.6.0.jar"));
-        assert_eq!(command_root("chunksmith"), "cs");
-        assert_eq!(command_root("chunky"), "chunky");
+    fn reads_the_kept_task() {
+        let text =
+            r#"{"world":"minecraft:overworld","x":0,"z":0,"rx":64,"rz":64,"round":false,"ring":1,"before":25,"total":100,"going":false}"#;
+        let one = read_held(text, 3).unwrap();
+        assert_eq!((one.state.as_str(), one.chunks, one.percent), ("paused", 25, 25.0));
+        assert!(read_held("{}", 3).is_none());
     }
 }

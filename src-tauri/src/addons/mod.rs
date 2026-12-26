@@ -600,6 +600,7 @@ pub fn identify(client: &reqwest::blocking::Client, addons: &mut [InstalledAddon
 #[derive(Clone, Debug)]
 pub struct ProjectCard {
     pub title: String,
+    pub summary: String,
     pub icon: Option<String>,
     pub server_side: String,
     pub client_side: String,
@@ -628,7 +629,8 @@ pub fn fetch_project_cards(client: &reqwest::blocking::Client, ids: &HashSet<&st
             let title = project.get("title")?.as_str()?.to_string();
             let icon = project.get("icon_url").and_then(|value| value.as_str()).filter(|value| !value.is_empty()).map(str::to_owned);
             let side = |key: &str| project.get(key).and_then(|value| value.as_str()).unwrap_or("unknown").to_string();
-            Some((id, ProjectCard { title, icon, server_side: side("server_side"), client_side: side("client_side") }))
+            let summary = project.get("description").and_then(|value| value.as_str()).unwrap_or_default().to_string();
+            Some((id, ProjectCard { title, summary, icon, server_side: side("server_side"), client_side: side("client_side") }))
         })
         .collect())
 }

@@ -12,8 +12,11 @@ export function realmLabel(realm: string) {
   return realm.replace(".", ":");
 }
 
-export function PlacesPanel({ pins, onFocus, onWatch, onMenu, onRemoveMark, onManageMarks, children }: {
+export function PlacesPanel({ people, realm, pins, onPerson, onFocus, onWatch, onMenu, onRemoveMark, onManageMarks, children }: {
+  people: MapPin[];
+  realm: string;
   pins: MapPin[];
+  onPerson: (pin: MapPin) => void;
   onFocus: (x: number, z: number) => void;
   onWatch: ((pin: MapPin, eyes: boolean) => void) | null;
   onMenu: ((pin: MapPin, x: number, y: number) => void) | null;
@@ -21,17 +24,16 @@ export function PlacesPanel({ pins, onFocus, onWatch, onMenu, onRemoveMark, onMa
   onManageMarks: () => void;
   children?: ReactNode;
 }) {
-  const players = pins.filter((one) => one.kind === "player");
   const marks = pins.filter((one) => one.kind === "spawn" || one.kind === "mark");
   const spot = (one: MapPin) => `${Math.round(one.x)}, ${Math.round(one.z)}`;
   return (
     <>
       <MapPanel title={tr("Players")}>
-        <List variant="plain" density="compact" className="world-side-list" empty={<p className="world-side-empty">{tr("Nobody has been in this dimension yet.")}</p>}>
-          {players.map((one) => (
+        <List variant="plain" density="compact" className="world-side-list" empty={<p className="world-side-empty">{tr("Nobody has joined this server yet.")}</p>}>
+          {people.map((one) => (
             <ListRow
               key={one.key}
-              onClick={() => onFocus(Math.round(one.x), Math.round(one.z))}
+              onClick={() => onPerson(one)}
               onContextMenu={(event) => {
                 if (!onMenu || !one.online) return;
                 event.preventDefault();
@@ -40,7 +42,7 @@ export function PlacesPanel({ pins, onFocus, onWatch, onMenu, onRemoveMark, onMa
               }}
               leading={<span className={`world-spot-face ${one.online ? "on" : ""}`}>{one.icon ? <img src={one.icon} alt="" /> : <i />}</span>}
               title={one.label}
-              subtitle={<>{one.online ? tr("Online now") : tr("Offline")} · {spot(one)}</>}
+              subtitle={<>{one.online ? tr("Online now") : tr("Offline")} · {one.realm && one.realm !== realm ? `${realmLabel(one.realm)} · ` : ""}{spot(one)}</>}
               actions={
                 onWatch && one.online ? (
                   <>

@@ -52,11 +52,20 @@ function bytesOf(text: string) {
   return Uint8Array.from(atob(text), (one) => one.charCodeAt(0));
 }
 
+export function heightsOf(text: string) {
+  return new Int16Array(bytesOf(text).buffer);
+}
+
+export function coarseTop(heights: Int16Array, step: number, x: number, z: number) {
+  const top = heights[Math.floor(z / step) * (REGION / step) + Math.floor(x / step)];
+  return top === undefined || top === VOID ? null : top + 1;
+}
+
 export type FarPart = { start: number; quads: number; low: number; high: number; x: number; z: number; size: number };
 const SPREAD = 4096;
 
 export function columnsOf(step: number, heightText: string, colorText: string) {
-  const heights = new Int16Array(bytesOf(heightText).buffer);
+  const heights = heightsOf(heightText);
   const colors = bytesOf(colorText);
   const side = REGION / step;
   const cuts = step <= FINE ? REGION / PART : 1;

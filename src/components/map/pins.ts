@@ -17,6 +17,7 @@ export type MapPin = {
   online?: boolean;
   savedAt?: number;
   note?: string;
+  realm?: string;
 };
 
 export function useSmoothPins(pins: MapPin[], on: boolean): MapPin[] {

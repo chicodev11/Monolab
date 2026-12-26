@@ -212,11 +212,9 @@ pub(crate) fn publish_log(app: &AppHandle, logs: &Arc<Mutex<HashMap<String, Vec<
             app::webhook::send(app, &event.server_id, &name, what, &format!("{} {said}", seen.player));
         }
     }
-    if let Some(progress) = world::chunky::read_line(&event.line, unix_now()) {
+    if let Some(progress) = world::pregen::read_line(&event.line, unix_now()) {
         let state = app.state::<AppState>();
-        let mut held = state.chunky.locked();
-        let progress = progress.after(held.get(&event.server_id));
-        held.insert(event.server_id.clone(), progress);
+        state.pregen.locked().insert(event.server_id.clone(), progress);
     }
     if let Some(url) = server::spark::report_url(&event.line) {
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_millis() as u64).unwrap_or(0);
@@ -597,6 +595,7 @@ pub(crate) fn start_instance_inner(app: AppHandle, state: &AppState, id: String)
     }
     let _hold = app::locks::hold_server(&id)?;
     state.crashed.locked().remove(&id);
+    state.pregen.locked().remove(&id);
     state.logs.locked().remove(&id);
     let instance = load_instances(&app)?.into_iter().find(|instance| instance.id == id).ok_or("Server not found.")?;
     ensure_folder_present(&instance)?;

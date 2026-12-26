@@ -5,7 +5,7 @@ import { worldOfRealm } from "./blockArea";
 const POLL_MS = 2000;
 
 export type Pregen = NonNullable<
-  Awaited<ReturnType<typeof commands.chunkyProgress>>
+  Awaited<ReturnType<typeof commands.pregenProgress>>
 >;
 
 export function pregenIn(world: string, realm: string) {
@@ -25,7 +25,7 @@ export function usePregen(serverId: string, on: boolean): Pregen | null {
     let closed = false;
     const load = () => {
       if (document.hidden) return;
-      commands.chunkyProgress(serverId).then(
+      commands.pregenProgress(serverId).then(
         (progress) => !closed && setGot({ id: serverId, progress }),
         () => {},
       );

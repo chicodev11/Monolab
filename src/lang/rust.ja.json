@@ -554,6 +554,8 @@
     "Choose a radius between 1 and 100,000 blocks.": "半径は1~100,000ブロックの間で選んでください。",
     "Chunk pre-generation": "チャンクの事前生成",
     "Start the server first. The pre-generator runs inside the server.": "先にサーバーを起動してください。事前生成ツールはサーバーの中で動きます。",
+    "Chunks are already being generated.": "すでにチャンクを生成しています。",
+    "The add-on didn't answer. If you just updated it, restart the server. The console may say more.": "アドオンが応答しません。更新したばかりならサーバーを再起動してください。コンソールに理由が出ている場合もあります。",
     "Unknown pre-generation action.": "不明な事前生成の操作です。",
     "Unknown map view.": "不明なマップ表示です。",
     "Could not create the upgrade storage folder: {error}": "アップグレード用の保存フォルダーを作成できませんでした: $1",

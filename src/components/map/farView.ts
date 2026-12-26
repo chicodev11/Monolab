@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import type { SurfaceTile } from "../../lib/bindings";
-import { columnsOf, farPlan, outdated, REGION, spanOf, type FarWant, type Spot } from "./farPlan";
+import { coarseTop, columnsOf, farPlan, heightsOf, outdated, REGION, spanOf, type FarWant, type Spot } from "./farPlan";
 import { KNOWN, type Air } from "./tileMesh";
 
 const AT_ONCE = 4;
 const MASK = 64;
 const RETRY_MS = 15000;
 
-type FarTile = { step: number; meshes: THREE.Mesh[] };
+type FarTile = { step: number; meshes: THREE.Mesh[]; heights: Int16Array | null; tall: number };
 type Square = { x: number; z: number; size: number };
 const ORDER = new THREE.BufferAttribute(new Uint16Array([0, 2, 1, 2, 3, 1]), 1);
 const CORNERS = new THREE.BufferAttribute(new Float32Array(12), 3);
@@ -64,6 +64,7 @@ void main() {
 export class FarView {
   readonly group = new THREE.Group();
   span = 0;
+  landed = 0;
   private spots: Spot[] = [];
   private tiles = new Map<string, FarTile>();
   private later = new Map<string, number>();
@@ -94,6 +95,12 @@ export class FarView {
   know(spots: Spot[]) {
     this.spots = spots;
     this.span = spanOf(spots);
+  }
+
+  top(x: number, z: number) {
+    const [rx, rz] = [Math.floor(x / REGION), Math.floor(z / REGION)];
+    const tile = this.tiles.get(`${rx},${rz}`);
+    return tile?.heights ? coarseTop(tile.heights, tile.tall, x - rx * REGION, z - rz * REGION) : null;
   }
 
   covers(keys: string[], x: number, z: number) {
@@ -138,7 +145,8 @@ export class FarView {
           const still = this.wants.find((each) => each.key === one.key);
           if (this.closed || !still) return;
           const old = this.tiles.get(one.key);
-          const tile = { step: one.step, meshes: found ? this.build(one, found) : [] };
+          const tile = { step: one.step, meshes: found ? this.build(one, found) : [], heights: found ? heightsOf(found.heights) : null, tall: found?.step ?? one.step };
+          this.landed += 1;
           this.tiles.set(one.key, tile);
           this.veil(tile);
           if (old) this.remove(old);

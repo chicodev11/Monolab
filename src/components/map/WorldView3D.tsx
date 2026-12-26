@@ -41,7 +41,7 @@ import { SavedThings } from "./savedThings";
 import { SkyDome, skyLookAt, sunAngleOf } from "./skyLook";
 import { NETHER_FLOOR, PORTALS, nearestPortal, portalWay, type Way } from "./portals";
 import { USUAL, anglesOf, facing, flies, glideTo, layerFor, pace, roofFor, tilt, wish } from "./flight";
-import { SEND_MS, SETTLE_MS, TWICE_MS, deedOf, drives, newDriver, nextInput, nextSlot, poses, type Driver } from "./drive";
+import { SEND_MS, SETTLE_MS, TWICE_MS, deedOf, drives, newDriver, keepDrive, nextInput, nextSlot, poses, takeDrive, type Driver } from "./drive";
 import { DriveKeys, keysShown, showKeys } from "./DriveKeys";
 import { EyesHud, type SlotPress } from "./EyesHud";
 import { ChunkGrid } from "./chunkGrid";
@@ -162,7 +162,7 @@ const CAVE_TILT = 0.55;
 const ROOFED = 8;
 const LAND_ROOM = 6;
 
-export function WorldView3D({ serverId, serverName, world, center, span, running, far: remote, tilted = false, first = null, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null, onPregen = null, onDelete = null, onAsk, onExport, showGrid, onShowGrid, chunks = null }: {
+export function WorldView3D({ serverId, serverName, world, center, span, running, far: remote, tilted = false, first = null, people, onFollow, spots, pins, showPins, onShowPins, onExit, build: mayBuild = null, landing = 0, realms, onCross, onMark, onPinMenu, onSend = null, onRollback = null, onPregen = null, onDelete = null, onAsk, onExport, showGrid, onShowGrid, chunks = null }: {
   serverId: string;
   serverName: string;
   world: string;
@@ -172,6 +172,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   far: boolean;
   tilted?: boolean;
   first?: Watching | null;
+  people: string[];
+  onFollow: (next: Watching, world: string, x: number, z: number) => Promise<boolean>;
   spots: PlayerSpot[];
   pins: MapPin[];
   showPins: boolean;
@@ -234,7 +236,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     showEntities.current();
   };
   const hub = useMapHub();
-  const tab = hub?.tab ?? null;
+  const building3d = !!hub?.tabs.includes("build");
   const openTab = hub?.open;
   const tell = hub?.tell;
   const [painting, setPainting] = useState(false);
@@ -275,6 +277,10 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
   const [menu, setMenu] = useState<{ x: number; y: number; name: string } | null>(null);
   const [spotMenu, setSpotMenu] = useState<{ x: number; y: number; spot: { x: number; y: number | null; z: number } } | null>(null);
   const firstRef = useRef(first);
+  const followOn = useRef(onFollow);
+  useEffect(() => {
+    followOn.current = onFollow;
+  }, [onFollow]);
   const whereIs = useRef<(name: string) => string>(() => "");
   const edits = useBlockEdits(serverId, world);
   const clip = useBlockClip();
@@ -503,7 +509,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     const timer = window.setTimeout(() => setDriveNote(""), DRIVE_NOTE_MS);
     return () => window.clearTimeout(timer);
   }, [driveNote]);
-  const building = tab === "build" && !!mayBuild && (!mayBuild.why || craft === "copy") && !eyesOn && !past && !loading;
+  const building = building3d && !!mayBuild && (!mayBuild.why || craft === "copy") && !eyesOn && !past && !loading;
   useEffect(() => {
     if (!building) changeBuild.current(null);
     else {
@@ -1121,11 +1127,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     };
     let placed = 0;
     const borders = new ChunkGrid();
-    scene.add(borders.lines);
+    scene.add(borders.group);
     showLines.current = () => {
       const at = flyer ? camera.position : controls.target;
-      if (borders.update(gridRef.current, at.x + origin.x, at.z + origin.z, `${placed},${deep.shown}`, origin, (x, z) => {
-        const top = topAt(x - origin.x, z - origin.z);
+      if (borders.update(gridRef.current, at.x + origin.x, at.z + origin.z, `${placed},${far.landed},${deep.shown}`, origin, (x, z) => {
+        const top = topAt(x - origin.x, z - origin.z) ?? far.top(x, z);
         return top === null ? null : Math.min(top, deep.shown ?? Infinity);
       })) draw();
     };
@@ -1404,6 +1410,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       changed.clear();
       draw();
     };
+    let changing = false;
     const apply = (state: WatchState | null) => {
       setLive(!!state);
       latest = state;
@@ -1419,7 +1426,18 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const list = here.map((one) => one.name).sort();
       setNames((was) => (was.length === list.length && was.every((one, at) => one === list[at]) ? was : list));
       const chosen = watchingRef.current;
-      if (chosen && !seen.has(chosen.name)) choose(null);
+      if (chosen && !seen.has(chosen.name) && !changing) {
+        const away = state?.players.find((one) => one.name === chosen.name);
+        if (!away || away.world === world || away.x === null || away.z === null) choose(null);
+        else {
+          changing = true;
+          void followOn.current({ name: chosen.name, eyes: chosen.eyes, drive: !!driver }, away.world, away.x, away.z).then((found) => {
+            if (found || closed) return;
+            changing = false;
+            choose(null);
+          });
+        }
+      }
       for (const [name, walker] of walkers) {
         if (seen.has(name)) continue;
         dirty = true;
@@ -2497,6 +2515,15 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const name = watchingRef.current?.eyes ? watchingRef.current.name : "";
       const who = latest?.players.find((one) => one.name === name);
       if (driver || calling || !who) return;
+      const held = takeDrive(serverId, who.uuid);
+      if (held) {
+        pressed.clear();
+        driver = newDriver(who.uuid, held.yaw, held.pitch, performance.now());
+        sending = window.setInterval(sendDrive, SEND_MS);
+        setDriving(true);
+        draw();
+        return;
+      }
       calling = true;
       setDriveNote("");
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -2735,6 +2762,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     showPlan.current();
     return () => {
       closed = true;
+      if (driver && changing) {
+        window.clearInterval(sending);
+        keepDrive(serverId, driver);
+        driver = null;
+      }
       endDrive("");
       drive.current = () => {};
       pressSlot.current = () => {};
@@ -2934,7 +2966,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           y={spotMenu.y}
           onClose={() => setSpotMenu(null)}
           items={spotItems(spotMenu.spot, {
-            players: running ? names : [],
+            players: running ? people : [],
             onMark,
             onSend,
             onRollback,
@@ -2979,7 +3011,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           </button>
         </div>
       )}
-      {shownProposal && tab !== "build" && (
+      {shownProposal && !building3d && (
         <div className="map-float map-float-ask">
           <Button icon="agent" onClick={() => openTab?.("build")}>
             {tr("See what the agent wants to build")}

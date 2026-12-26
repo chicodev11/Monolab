@@ -55,14 +55,17 @@
 .world-page { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; }
 .map-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; }
 .map-bar-realm { min-width: 160px; }
+.map-bar-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .map-bar-tools { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .map-bar .button.on { background: var(--raise-hover); color: var(--text); }
+.map-bar-parts .button:not(.on) { border-color: transparent; background: transparent; color: var(--text-2); }
+.map-bar-parts .button:not(.on):hover { background: var(--raise); color: var(--text); }
 .map-body { display: flex; flex: 1; gap: 12px; min-height: 0; }
 .map-dock { display: flex; flex: none; flex-direction: column; gap: 12px; width: 328px; min-height: 0; }
-.map-dock > .ui-tabs { flex: none; }
-.map-dock .ui-tab, .map-dock .segmented > button { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+.map-dock .segmented > button { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
 .map-dock-body { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
-.map-dock-slot { display: flex; flex-direction: column; gap: 12px; }
+.map-dock-slot { display: flex; flex: none; flex-direction: column; gap: 12px; }
+.map-dock-slot:not(:only-child) { max-height: 60%; overflow-y: auto; }
 .map-dock-slot:empty { display: none; }
 .dock-part { display: flex; flex: none; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--line-soft); border-radius: var(--r-lg); background: var(--panel); }
 .dock-part > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }

@@ -402,8 +402,8 @@ export const commands = {
 	mapSurfaceHeight: (id: string, realm: string | null, x: number, z: number) => __TAURI_INVOKE<number | null>("map_surface_height", { id, realm, x, z }),
 	diskUsage: (id: string) => __TAURI_INVOKE<DiskReport>("disk_usage", { id }),
 	cleanDisk: (id: string, kind: string) => __TAURI_INVOKE<number>("clean_disk", { id, kind }),
-	chunkyStatus: (id: string) => __TAURI_INVOKE<ChunkyStatus>("chunky_status", { id }),
-	chunkyProgress: (id: string) => __TAURI_INVOKE<{
+	pregenStatus: (id: string) => __TAURI_INVOKE<PregenStatus>("pregen_status", { id }),
+	pregenProgress: (id: string) => __TAURI_INVOKE<{
 	world: string,
 	state: string,
 	percent: number | null,
@@ -412,9 +412,9 @@ export const commands = {
 	rate: number | null,
 	at: number,
 	current: [number, number] | null,
-	area: ChunkyArea | null,
-} | null>("chunky_progress", { id }),
-	chunkyRun: (id: string, action: string, world: string, x: number, z: number, radius: number, radiusZ: number, shape: string) => __TAURI_INVOKE<null>("chunky_run", { id, action, world, x, z, radius, radiusZ, shape }),
+	area: PregenArea | null,
+} | null>("pregen_progress", { id }),
+	pregenRun: (id: string, action: string, world: string, x: number, z: number, radius: number, radiusZ: number, shape: string) => __TAURI_INVOKE<null>("pregen_run", { id, action, world, x, z, radius, radiusZ, shape }),
 	mapWebState: (id: string) => __TAURI_INVOKE<MapWebView>("map_web_state", { id }),
 	mapWebSet: (id: string, enabled: boolean, port: number, secret: boolean, players: boolean, renew: boolean, labels: { [key in string]: string }) => __TAURI_INVOKE<MapWebView>("map_web_set", { id, enabled, port, secret, players, renew, labels }),
 	publicAddress: () => __TAURI_INVOKE<string>("public_address"),
@@ -770,6 +770,7 @@ export type AddonCard = {
 	fileName: string,
 	projectId: string,
 	title: string,
+	summary: string,
 	iconUrl: string | null,
 	compatibility: string,
 	warn: boolean,
@@ -1199,35 +1200,6 @@ export type Checkup = {
 export type Checkups = {
 	checks: Checkup[],
 	running: string[],
-};
-
-export type ChunkyArea = {
-	x: number,
-	z: number,
-	rx: number,
-	rz: number,
-	round: boolean,
-};
-
-export type ChunkyProgress = {
-	world: string,
-	state: string,
-	percent: number | null,
-	chunks: number,
-	eta: string,
-	rate: number | null,
-	at: number,
-	current: [number, number] | null,
-	area: ChunkyArea | null,
-};
-
-export type ChunkyStatus = {
-	installed: boolean,
-	tool: string,
-	folder: string,
-	worlds: string[],
-	spawn: [number, number] | null,
-	progress: ChunkyProgress | null,
 };
 
 export type ClaudeAccount = {
@@ -2741,6 +2713,35 @@ export type PlayerTimes = {
 	uuid: string,
 	lastSeen: number,
 	playSeconds: number | null,
+};
+
+export type PregenArea = {
+	x: number,
+	z: number,
+	rx: number,
+	rz: number,
+	round: boolean,
+};
+
+export type PregenProgress = {
+	world: string,
+	state: string,
+	percent: number | null,
+	chunks: number,
+	eta: string,
+	rate: number | null,
+	at: number,
+	current: [number, number] | null,
+	area: PregenArea | null,
+};
+
+export type PregenStatus = {
+	ready: boolean,
+	installed: boolean,
+	available: boolean,
+	worlds: string[],
+	spawn: [number, number] | null,
+	progress: PregenProgress | null,
 };
 
 export type ProcessDetails = {

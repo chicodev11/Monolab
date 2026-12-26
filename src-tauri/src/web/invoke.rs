@@ -82,9 +82,9 @@ pub(crate) fn web_invoke(app: &AppHandle, command: &str, body: &serde_json::Valu
             arg(body, "rx")?,
             arg(body, "rz")?,
         ))?),
-        "chunky_status" => ok(tauri::async_runtime::block_on(chunky_status(app.clone(), app.state(), arg(body, "id")?))?),
-        "chunky_progress" => ok(chunky_progress(app.state(), arg(body, "id")?)),
-        "chunky_run" => ok(tauri::async_runtime::block_on(chunky_run(
+        "pregen_status" => ok(tauri::async_runtime::block_on(pregen_status(app.clone(), app.state(), arg(body, "id")?))?),
+        "pregen_progress" => ok(pregen_progress(app.state(), arg(body, "id")?)),
+        "pregen_run" => ok(tauri::async_runtime::block_on(pregen_run(
             app.clone(),
             app.state(),
             arg(body, "id")?,

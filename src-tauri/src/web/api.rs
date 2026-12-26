@@ -60,8 +60,8 @@ const READS: &[&str] = &[
     "read_loaded_chunks",
     "map_surface_height",
     "disk_usage",
-    "chunky_status",
-    "chunky_progress",
+    "pregen_status",
+    "pregen_progress",
     "chunk_stats",
     "list_runs",
     "server_memo",
@@ -260,7 +260,7 @@ const WRITES: &[&str] = &[
     "delete_server_trash",
     "empty_server_trash",
     "clean_disk",
-    "chunky_run",
+    "pregen_run",
     "create_server_folder",
     "create_server_file",
     "add_server_uploads",
@@ -357,7 +357,7 @@ pub fn needs(command: &str) -> &'static [&'static str] {
         | "delete_server_trash"
         | "empty_server_trash"
         | "clean_disk"
-        | "chunky_run"
+        | "pregen_run"
         | "create_server_folder"
         | "create_server_file"
         | "add_server_uploads"
