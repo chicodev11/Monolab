@@ -7,6 +7,7 @@ pub mod chunky;
 mod classfile;
 pub mod commands;
 pub mod createcheck;
+mod createdeco;
 mod createparts;
 pub mod deco;
 pub mod digest;

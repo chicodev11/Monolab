@@ -10,6 +10,7 @@ use image::{ImageFormat, RgbaImage};
 use tauri::{AppHandle, Manager};
 use zip::ZipArchive;
 
+use super::createdeco;
 use super::createparts;
 use super::deco;
 use super::mappacks::PickedPacks;
@@ -184,9 +185,15 @@ fn resolve(map: &HashMap<String, String>, key: &str) -> Option<String> {
 
 fn face<A: Assets>(zip: &mut A, name: &str) -> Option<RgbaImage> {
     let (namespace, path) = split_id(name);
+    let (path, cut) = path.split_once('+').map_or((path, None), |(path, cut)| (path, Some(cut)));
     let raw = read(zip, &format!("assets/{namespace}/textures/{path}.png"))?;
     let full = image::load_from_memory(&raw).ok()?.to_rgba8();
     let width = full.width();
+    if let Some((side, cell)) = cut.and_then(|one| one.split_once('.')) {
+        let (side, cell): (u32, u32) = (side.parse().ok()?, cell.parse().ok()?);
+        let wide = width.checked_div(side).filter(|one| *one > 0 && cell < side * side && full.height() >= width)?;
+        return Some(image::imageops::crop_imm(&full, cell % side * wide, cell / side * wide, wide, wide).to_image());
+    }
     if full.height() > width {
         return Some(image::imageops::crop_imm(&full, 0, 0, width, width).to_image());
     }
@@ -1840,7 +1847,55 @@ fn box_quads(part: &LookBox) -> Vec<LookQuad> {
 
 const LINKS: [&str; 2] = ["block/iron_chain", "block/chain"];
 
+fn letter_width<A: Assets>(zip: &mut A, code: u8) -> Option<f32> {
+    let sheet = image::load_from_memory(&read(zip, "assets/minecraft/textures/font/ascii.png")?).ok()?.to_rgba8();
+    let cell = sheet.width() / 16;
+    let (left, top) = (u32::from(code % 16) * cell, u32::from(code / 16) * cell);
+    if cell == 0 || top + cell > sheet.height() {
+        return None;
+    }
+    let last = (0..cell).rev().find(|x| (0..cell).any(|y| sheet.get_pixel(left + x, top + y).0[3] > 0))?;
+    Some((last + 1) as f32 * 8.0 / cell as f32)
+}
+
+fn fluid_sheet<A: Assets>(zip: &mut A, id: &str) -> Option<String> {
+    let (space, name) = split_id(id);
+    let paths =
+        [format!("block/{name}_still"), format!("block/fluid/{name}_still"), format!("fluid/{name}_still"), format!("block/{name}")];
+    let found = paths.into_iter().find(|one| zip.has(&format!("assets/{space}/textures/{one}.png")))?;
+    Some(if space == "minecraft" { found } else { format!("{space}:{found}") })
+}
+
+fn extra_quads<A: Assets>(zip: &mut A, extra: &createdeco::Extra) -> Vec<LookQuad> {
+    let quad = |texture: &str, (tint, biome): (u32, u8), points: [[f32; 3]; 4], uvs: [[f32; 2]; 4]| LookQuad {
+        texture: texture.to_string(),
+        tint,
+        biome,
+        points: points.concat(),
+        uvs: uvs.concat(),
+    };
+    match extra {
+        createdeco::Extra::Fluid { id, from, to } => {
+            let Some(texture) = fluid_sheet(zip, id) else { return Vec::new() };
+            let paint = if id == "minecraft:water" { (tint_color("water"), 3) } else { (0xff_ff_ff, 0) };
+            createdeco::fluid_faces(*from, *to).into_iter().map(|(points, uvs)| quad(&texture, paint, points, uvs)).collect()
+        }
+        createdeco::Extra::Letter { code, top, bright, dark } => {
+            let Some(wide) = letter_width(zip, *code) else { return Vec::new() };
+            createdeco::letter_faces(*code, *top, wide)
+                .into_iter()
+                .map(|((points, uvs), shade)| quad("font/ascii", ([*bright, *dark][shade], 0), points, uvs))
+                .collect()
+        }
+    }
+}
+
 fn add_part<A: Assets>(zip: &mut A, look: &mut BlockLook, part: &createparts::Part) {
+    if let Some(extra) = &part.extra {
+        let quads = extra_quads(zip, extra);
+        look.quads.extend(posed(quads, &part.moves));
+        return;
+    }
     if let Some(size) = part.links {
         let Some(texture) = find_texture(zip, &LINKS) else { return };
         let faces = super::rails::link_faces(size).into_iter().map(|(points, uvs)| LookQuad {
@@ -1893,6 +1948,14 @@ fn join_of<A: Assets>(zip: &mut A, block: &str, props: &HashMap<String, String>,
         let (namespace, path) = split_id(sheet);
         zip.has(&format!("assets/{namespace}/textures/{path}.png"))
     };
+    let first = found.sheets.iter().find(|one| !one.is_empty()).cloned();
+    if first.is_some_and(|one| !known(zip, &one)) {
+        let cut: Vec<Option<(String, String)>> = (0..found.sheets.len()).map(|mask| createparts::cut_from(&found.sheets, mask)).collect();
+        if cut.iter().flatten().next().is_some_and(|(sheet, _)| known(zip, sheet)) {
+            let sheets = cut.into_iter().map(|one| one.map(|(_, piece)| piece).unwrap_or_default()).collect();
+            return Some(LookJoin { up: found.up as u8, right: found.right as u8, open: found.open, sheets });
+        }
+    }
     if found.open && !found.sheets.iter().filter(|one| !one.is_empty()).all(|one| known(zip, one)) {
         return None;
     }
@@ -2196,11 +2259,19 @@ fn own_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
         look.boxes.extend(element_boxes(&elements, &textures, &placing, (tint, biome), by));
     }
     if let Some(extra) = createparts::parts(&bare_name, &props) {
-        if createparts::alone(&bare_name) {
+        if createparts::alone(&bare_name, &props) {
             look = BlockLook { cross_tint: 0xff_ff_ff, ..BlockLook::default() };
         }
         for part in &extra {
             add_part(zip, &mut look, part);
+        }
+    }
+    if let Some(casing) = props.get("deco").filter(|_| bare_name == "create:belt") {
+        let faces = look.boxes.iter_mut().flat_map(|one| &mut one.faces).map(|one| &mut one.texture);
+        for texture in faces.chain(look.quads.iter_mut().map(|one| &mut one.texture)) {
+            if let Some(other) = createdeco::recased(casing, texture) {
+                *texture = other;
+            }
         }
     }
     for part in &mut look.boxes {
@@ -2427,7 +2498,7 @@ fn look_textures(look: &BlockLook) -> Vec<String> {
 
 fn face_image<A: Assets>(zip: &mut A, name: &str) -> Option<RgbaImage> {
     let image = face(zip, name)?;
-    let most = if name.starts_with("entity/") { 256 } else { 64 };
+    let most = if name.starts_with("entity/") || name.starts_with("font/") { 256 } else { 64 };
     if image.width() > most {
         return Some(image::imageops::resize(&image, most, most, image::imageops::FilterType::Nearest));
     }
@@ -2908,6 +2979,41 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    #[ignore]
+    fn draws_what_create_blocks_hold() {
+        let (Ok(client), Ok(mods)) = (std::env::var("SE_CLIENT_JAR"), std::env::var("SE_MODS")) else {
+            return;
+        };
+        let mut jars = vec![PathBuf::from(client)];
+        jars.extend(
+            fs::read_dir(mods).unwrap().flatten().map(|one| one.path()).filter(|one| one.extension().is_some_and(|end| end == "jar")),
+        );
+        let mut pack = Pack::layered(&[], 0, &jars);
+        for (plain, held, wanted) in [
+            ("create:nixie_tube[double_face=floor,facing=north", "nixie.72.105", "font/ascii"),
+            ("create:red_nixie_tube[double_face=wall,facing=east", "nixie.49.53", "font/ascii"),
+            ("create:fluid_tank[bottom=true,shape=window,top=true", "tank.minecraft.water.1.1.25", "block/water_still"),
+            ("create:fluid_tank[bottom=true,shape=window,top=true", "tank.create.honey.3.4.40", "/honey_still"),
+            ("create:track_station[assembling=false,facing=north", "flag.270.0", "create:block/indicator/0"),
+            ("create:belt[casing=true,facing=east,part=middle,slope=horizontal", "casing.andesite.1", "create:block/andesite_belt_cover"),
+            ("create:belt[casing=true,facing=north,part=middle,slope=horizontal", "casing.brass.1", "create:block/brass_belt_cover"),
+        ] {
+            let count = |look: &BlockLook| look.quads.len() + look.boxes.iter().map(|one| one.faces.len()).sum::<usize>();
+            let bare = block_look(&mut pack, &format!("{plain}]")).unwrap();
+            let look = block_look(&mut pack, &format!("{plain},deco={held}]")).unwrap();
+            let textures = look_textures(&look);
+            println!("{plain} {held}: {} -> {} {textures:?}", count(&bare), count(&look));
+            assert!(count(&look) > count(&bare), "{plain} shows nothing new");
+            assert!(textures.iter().any(|one| one.ends_with(wanted)), "{plain} lacks {wanted}: {textures:?}");
+            assert!(textures.iter().all(|one| face_image(&mut pack, one).is_some()), "{plain} has a missing picture: {textures:?}");
+            assert!(look.quads.iter().flat_map(|one| &one.points).all(|one| (-33.0..=65.0).contains(one)), "{plain} is out of place");
+            if held.starts_with("casing.andesite") {
+                assert!(!textures.iter().any(|one| one.contains("brass_casing") || one.contains("brass_belt_casing")), "{textures:?}");
+            }
+        }
     }
 
     #[test]

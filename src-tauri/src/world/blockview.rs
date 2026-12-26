@@ -162,6 +162,30 @@ struct Worn {
     top_right: Option<fastnbt::Value>,
     bottom_left: Option<fastnbt::Value>,
     bottom_right: Option<fastnbt::Value>,
+    #[serde(rename = "CustomText")]
+    tube_text: Option<fastnbt::Value>,
+    #[serde(rename = "CustomTextIndex")]
+    tube_index: Option<fastnbt::Value>,
+    #[serde(rename = "RedstoneStrength")]
+    tube_power: Option<fastnbt::Value>,
+    #[serde(rename = "Window")]
+    window: Option<fastnbt::Value>,
+    #[serde(rename = "Fluid")]
+    fluid: Option<fastnbt::Value>,
+    #[serde(rename = "TankContent")]
+    tank: Option<fastnbt::Value>,
+    #[serde(rename = "Size")]
+    wide: Option<fastnbt::Value>,
+    #[serde(rename = "Height")]
+    tall: Option<fastnbt::Value>,
+    #[serde(rename = "Casing")]
+    casing: Option<fastnbt::Value>,
+    #[serde(rename = "Covered")]
+    covered: Option<fastnbt::Value>,
+    #[serde(rename = "TargetTrack")]
+    track: Option<fastnbt::Value>,
+    #[serde(rename = "TargetDirection")]
+    ahead: Option<fastnbt::Value>,
 }
 
 impl Worn {
@@ -185,11 +209,21 @@ impl Worn {
         match name.as_str() {
             "create:schematicannon" => return told(&self.yaw).map(|one| format!("yaw.{}", one.round() as i32)),
             "create:analog_lever" => return told(&self.power).map(|one| format!("power.{}", one as i32)),
+            "create:belt" => return super::createdeco::belt(self.casing.as_ref(), self.covered.as_ref()),
+            "create:fluid_tank" | "create:creative_fluid_tank" => {
+                if told(&self.window).is_none_or(|one| one == 0.0) {
+                    return None;
+                }
+                return super::createdeco::tank(self.fluid.as_ref(), self.tank.as_ref(), self.wide.as_ref(), self.tall.as_ref());
+            }
             "create:factory_gauge" => {
                 let slots = [&self.top_left, &self.top_right, &self.bottom_left, &self.bottom_right].map(Option::as_ref);
                 return super::rails::panels(slots, told(&self.restocker).is_some_and(|one| one != 0.0));
             }
             _ => {}
+        }
+        if name.starts_with("create:") && name.ends_with("nixie_tube") {
+            return super::createdeco::tube(self.tube_text.as_ref(), self.tube_index.as_ref(), self.tube_power.as_ref());
         }
         if name.contains("track") || name == "create:chain_conveyor" {
             return super::rails::joined(&name, self.connections.as_ref()?);
@@ -833,6 +867,20 @@ impl Reader {
         }
     }
 
+    fn flag(&self, spot: [i32; 3], one: &Worn) -> Option<String> {
+        let away = super::createdeco::target(one.track.as_ref())?;
+        let ahead = one.ahead.as_ref().and_then(fastnbt::Value::as_i64).unwrap_or(1) != 0;
+        let b = self.bounds;
+        let [x, y, z] = [0, 1, 2].map(|at| spot[at] + away[at]);
+        let inside = (b.x0..=b.x1).contains(&x) && (b.y0..=b.y1).contains(&y) && (b.z0..=b.z1).contains(&z);
+        let seen = inside.then(|| {
+            let at = ((y - b.y0) as usize * b.depth() as usize + (z - b.z0) as usize) * b.width() as usize + (x - b.x0) as usize;
+            self.names[self.cells[at] as usize].as_str()
+        });
+        let guess = if away[0].abs() >= away[2].abs() { "[shape=zo]" } else { "[shape=xo]" };
+        super::createdeco::flag(seen.filter(|one| one.contains("track[")).unwrap_or(guess), away, ahead)
+    }
+
     fn chunk(&mut self, cx: i32, cz: i32, chunk: Chunk) {
         let b = self.bounds;
         let (w, d) = (b.width() as usize, b.depth() as usize);
@@ -949,6 +997,12 @@ impl Reader {
             };
             let at = ((y - b.y0) as usize * d + (z - b.z0) as usize) * w + (x - b.x0) as usize;
             let state = self.names[self.cells[at] as usize].clone();
+            if state.starts_with("create:track_station") {
+                if let Some(deco) = self.flag([x, y, z], &one) {
+                    self.cells[at] = self.id(&super::deco::with(&state, &deco));
+                }
+                continue;
+            }
             if let Some(deco) = one.deco(&state) {
                 self.cells[at] = self.id(&super::deco::with(&state, &deco));
                 continue;

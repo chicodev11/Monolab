@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::rails;
+use super::{createdeco, rails};
 
 pub struct Part {
     pub model: String,
@@ -10,11 +10,12 @@ pub struct Part {
     pub moves: Vec<Move>,
     pub tint: Option<u32>,
     pub links: Option<[f32; 2]>,
+    pub extra: Option<createdeco::Extra>,
 }
 
 impl Part {
     pub fn of(model: String, moves: Vec<Move>) -> Self {
-        Self { model, steps: (0, 0), shift: [0.0; 3], turn: None, moves, tint: None, links: None }
+        Self { model, steps: (0, 0), shift: [0.0; 3], turn: None, moves, tint: None, links: None, extra: None }
     }
 }
 
@@ -376,7 +377,14 @@ fn own_parts(block: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> 
     let half = |dir: usize| part("shaft_half", from_south(dir));
     let plain = name.strip_prefix("andesite_").or_else(|| name.strip_prefix("brass_")).unwrap_or(name);
     Some(match plain {
-        "belt" => belt(props),
+        "belt" => {
+            let mut out = belt(props);
+            out.extend(createdeco::covers(props, deco));
+            out
+        }
+        "fluid_tank" | "creative_fluid_tank" => createdeco::filled(deco),
+        "track_station" => createdeco::raised(props, deco),
+        _ if name.ends_with("nixie_tube") => createdeco::tubes(name, props, deco),
         "encased_fan" => vec![half(facing ^ 1), part("encased_fan/propeller", from_south(facing ^ 1))],
         "mechanical_drill" => vec![part("mechanical_drill/head", from_south(facing))],
         "gearbox" => (0..6).filter(|dir| axis_of(*dir) != axis).map(half).collect(),
@@ -510,8 +518,11 @@ fn own_parts(block: &str, props: &HashMap<String, String>) -> Option<Vec<Part>> 
     })
 }
 
-pub fn alone(block: &str) -> bool {
-    matches!(block, "create:belt" | "create:factory_gauge")
+pub fn alone(block: &str, props: &HashMap<String, String>) -> bool {
+    match block {
+        "create:belt" => props.get("casing").is_none_or(|one| one != "true"),
+        _ => block == "create:factory_gauge",
+    }
 }
 
 fn rows(masks: &[usize], room: usize, folder: &str) -> Vec<String> {
@@ -538,8 +549,7 @@ fn family(name: &str, short: &str) -> Option<Vec<String>> {
         return Some(pairs(&folder, 8, 4, [0, 1, 2, 3]));
     }
     if name == "creative_casing" {
-        let order: Vec<usize> = (1..16).collect();
-        return Some(rows(&order, 16, &folder));
+        return Some(rows(&WHOLE, 16, &folder));
     }
     if name.ends_with("_casing") || (name.ends_with("_scaffolding") && file.ends_with("_casing")) {
         return Some(rows(&WIDE, WIDE_ROOM, &folder));
@@ -562,6 +572,23 @@ fn family(name: &str, short: &str) -> Option<Vec<String>> {
         });
     }
     (glass.ends_with("_window") && file == glass).then(|| pairs(&folder, 1, 2, [0, 1, 2, 3]))
+}
+
+pub fn cut_from(sheets: &[String], mask: usize) -> Option<(String, String)> {
+    let (folder, number) = sheets.get(mask)?.rsplit_once('/')?;
+    let number: usize = number.parse().ok()?;
+    let few = sheets.iter().filter_map(|one| one.rsplit_once('/')?.1.parse::<usize>().ok()).all(|one| one <= 3);
+    let (side, cell) = if sheets.len() == WIDE_ROOM {
+        (8, mask)
+    } else if few {
+        let turned = folder.contains("/layered/") || folder.contains("horizontal_framed_glass");
+        (2, if turned { [2, 3, 1][number.checked_sub(1)?] } else { number })
+    } else {
+        let across = [0, 3, 1, 2][mask >> 2 & 3];
+        let along = [3, 2, 0, 1][mask & 3];
+        (4, across + along * 4)
+    };
+    Some((folder.to_string(), format!("{folder}+{side}.{cell}")))
 }
 
 pub fn joined(block: &str, props: &HashMap<String, String>, dir: usize, texture: &str) -> Option<Joined> {
@@ -625,6 +652,22 @@ mod tests {
 
     fn props(list: &[(&str, &str)]) -> HashMap<String, String> {
         list.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
+    }
+
+    #[test]
+    fn cuts_the_same_piece_from_one_big_sheet() {
+        let cell = |sheets: &[String], number: usize| {
+            let mask = sheets.iter().position(|one| one.ends_with(&format!("/{number}"))).unwrap();
+            cut_from(sheets, mask).unwrap().1
+        };
+        let whole = rows(&WHOLE, 16, "a_connected");
+        assert_eq!([1, 5, 12, 13, 15].map(|at| cell(&whole, at)), [0, 4, 11, 13, 15].map(|at| format!("create:block/a_connected+4.{at}")));
+        assert_eq!(cell(&rows(&NO_SINGLE, 16, "a"), 9), "create:block/a+4.11");
+        assert_eq!(cell(&rows(&NO_FLAT_SINGLE, 16, "a"), 10), "create:block/a+4.13");
+        assert_eq!(cell(&rows(&WIDE, WIDE_ROOM, "a"), 46), "create:block/a+8.58");
+        assert_eq!(cell(&pairs("a", 1, 2, [0, 1, 2, 3]), 2), "create:block/a+2.2");
+        assert_eq!(cell(&pairs("x/layered/a", 8, 4, [0, 2, 3, 1]), 1), "create:block/x/layered/a+2.2");
+        assert!(cut_from(&whole, 0).is_none());
     }
 
     #[test]

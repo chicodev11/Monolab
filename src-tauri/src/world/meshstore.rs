@@ -11,7 +11,7 @@ use super::mesher::{Book, Shape};
 use crate::app::locks::LockExt;
 
 pub const FILE: &str = "mesh.db";
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 static MOST_MIB: AtomicI64 = AtomicI64::new(512);
 const MOST_SHELVES: usize = 4;
 const CHECK_EVERY: usize = 400;
