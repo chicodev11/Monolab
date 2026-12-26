@@ -10,6 +10,7 @@ use image::{ImageFormat, RgbaImage};
 use tauri::{AppHandle, Manager};
 use zip::ZipArchive;
 
+use super::blockext;
 use super::createdeco;
 use super::createparts;
 use super::deco;
@@ -2165,6 +2166,28 @@ fn wear(look: &mut BlockLook, cloth: &BlockLook) {
 
 fn own_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
     let (bare_name, props) = state_props(block);
+    let Some(shape) = blockext::path_of(&bare_name).and_then(|path| read(zip, &path)).and_then(|bytes| blockext::read(&bytes).ok()) else {
+        return game_look(zip, block);
+    };
+    let base = match &shape.like {
+        Some(other) => game_look(zip, other),
+        None if shape.replace => None,
+        None => game_look(zip, block),
+    };
+    let mut look = base.unwrap_or_else(|| BlockLook { cross_tint: 0xff_ff_ff, ..BlockLook::default() });
+    let parts = shape.parts(&props);
+    if look.guessed && !parts.is_empty() {
+        look = BlockLook { cross_tint: 0xff_ff_ff, ..BlockLook::default() };
+    }
+    for part in &parts {
+        add_part(zip, &mut look, part);
+    }
+    look.hidden &= parts.is_empty();
+    (look.hidden || !look.boxes.is_empty() || !look.quads.is_empty() || !look.cross.is_empty()).then_some(look)
+}
+
+fn game_look<A: Assets>(zip: &mut A, block: &str) -> Option<BlockLook> {
+    let (bare_name, props) = state_props(block);
     if let Some(look) = chest_look(zip, &bare_name, &props).or_else(|| entity_look(zip, &bare_name, &props)) {
         return Some(look);
     }
@@ -2979,6 +3002,31 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn an_extension_gives_a_block_its_shape() {
+        let mut zip = Made(HashMap::new());
+        zip.text("lamp/blockstates/post", serde_json::json!({ "variants": { "": { "model": "lamp:block/post" } } }));
+        zip.text("lamp/models/block/post", cube_model("lamp:block/post", [16.0, 16.0, 16.0]));
+        zip.text("lamp/models/block/bulb", cube_model("lamp:block/bulb", [4.0, 4.0, 4.0]));
+        zip.text(
+            "lamp/monolab/blocks/post",
+            serde_json::json!({ "parts": [{ "model": "lamp:block/bulb", "when": { "lit": "true" }, "tint": "#ff0000" }] }),
+        );
+        zip.text(
+            "lamp/monolab/blocks/odd",
+            serde_json::json!({ "parts": [{ "model": "lamp:block/bulb", "moves": [{ "shift": [0, 16, 0] }] }] }),
+        );
+        zip.text("lamp/monolab/blocks/copy", serde_json::json!({ "like": "lamp:post" }));
+        let lit = block_look(&mut zip, "lamp:post[lit=true]").unwrap();
+        assert_eq!((lit.boxes.len(), lit.full), (2, true));
+        assert_eq!(lit.boxes[1].faces[0].tint, 0xff_00_00);
+        assert_eq!(block_look(&mut zip, "lamp:post[lit=false]").unwrap().boxes.len(), 1);
+        let odd = block_look(&mut zip, "lamp:odd").unwrap();
+        assert!(odd.boxes.is_empty() && odd.quads.iter().flat_map(|one| &one.points).any(|one| *one == 20.0));
+        assert_eq!(block_look(&mut zip, "lamp:copy").unwrap().boxes.len(), 1);
+        assert!(block_look(&mut zip, "lamp:none").is_none());
     }
 
     #[test]

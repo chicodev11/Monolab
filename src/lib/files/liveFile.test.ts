@@ -131,5 +131,5 @@ describe("live editing", { timeout: 40_000 }, () => {
     expect(host.doc.toString().startsWith(amy.view.state.doc.toString())).toBe(true);
     amy.stop();
     bob.stop();
-  }, 20000);
+  });
 });

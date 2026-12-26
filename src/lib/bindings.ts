@@ -2185,6 +2185,8 @@ export type MapPack = {
 	icon: string | null,
 	on: boolean,
 	ofServer: boolean,
+	author: string,
+	extension: boolean,
 };
 
 export type MapWebView = {

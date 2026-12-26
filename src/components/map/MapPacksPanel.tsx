@@ -49,16 +49,16 @@ export function MapPacksPanel({ serverId, onChange }: { serverId: string; onChan
   };
 
   const add = async () => {
-    const picked = await open({ multiple: true, filters: [{ name: tr("Resource pack"), extensions: ["zip"] }] });
+    const picked = await open({ multiple: true, filters: [{ name: tr("Pack or extension"), extensions: ["zip"] }] });
     if (!picked) return;
     void take(() => commands.addMapPacks(serverId, Array.isArray(picked) ? picked : [picked]));
   };
 
   return (
     <MapPanel
-      title={tr("Resource packs")}
+      title={tr("Packs and extensions")}
       tools={
-        <button type="button" className="world-side-icon" data-tip={tr("Add resource pack")} aria-label={tr("Add resource pack")} disabled={busy || !packs} onClick={() => void add()}>
+        <button type="button" className="world-side-icon" data-tip={tr("Add a pack or extension")} aria-label={tr("Add a pack or extension")} disabled={busy || !packs} onClick={() => void add()}>
           <Icon name="plus" />
         </button>
       }
@@ -67,7 +67,7 @@ export function MapPacksPanel({ serverId, onChange }: { serverId: string; onChan
       {!packs ? (
         !error && <p>{tr("Loading…")}</p>
       ) : !packs.length ? (
-        <p>{tr("Add a resource pack (.zip) to see the map with its textures.")}</p>
+        <p>{tr("Add a resource pack for its textures, or an extension that gives mod blocks their shapes (.zip).")}</p>
       ) : (
         packs.map((one) => (
           <div className="map-pack" key={one.id}>
@@ -78,9 +78,9 @@ export function MapPacksPanel({ serverId, onChange }: { serverId: string; onChan
               label={
                 <>
                   {one.icon ? <img src={one.icon} alt="" /> : <Icon name="package" />}
-                  <span data-tip={[one.name, one.about].filter(Boolean).join(" · ")}>
+                  <span data-tip={[one.name, one.author, one.about].filter(Boolean).join(" · ")}>
                     {one.name}
-                    {one.ofServer && <small>{tr("From the server folder")}</small>}
+                    {(one.extension || one.ofServer) && <small>{[one.extension && tr("Extension"), one.ofServer && tr("From the server folder")].filter(Boolean).join(" · ")}</small>}
                   </span>
                 </>
               }

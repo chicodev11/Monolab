@@ -137,7 +137,8 @@ pub fn wanted(name: &str) -> bool {
             || name.contains("/items/")
             || name.contains("/equipment/")
             || name.contains("/models/")
-            || name.contains("/textures/"))
+            || name.contains("/textures/")
+            || name.contains("/monolab/"))
         && [".json", ".png", ".obj", ".mtl"].iter().any(|end| name.ends_with(end))
 }
 

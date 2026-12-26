@@ -1906,6 +1906,7 @@
     "Could not save the resource pack: {error}": "リソースパックを保存できませんでした: $1",
     "Could not remove the resource pack: {error}": "リソースパックを削除できませんでした: $1",
     "Could not find that resource pack.": "そのリソースパックが見つかりませんでした。",
+    "The extension has a mistake in {problem}": "拡張のファイルに間違いがあります: $1",
     "{name} is not a resource pack.": "$1 はリソースパックではありません。",
     "Reconnected": "再接続",
     "The server kept running while the app was closed.": "アプリを閉じている間も、サーバーは動き続けていました。",

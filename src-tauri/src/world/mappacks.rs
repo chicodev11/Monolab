@@ -13,6 +13,7 @@ use zip::ZipArchive;
 use crate::app::data_root::MonolabDirs;
 use crate::app::locks::LockExt;
 use crate::app::store;
+use crate::world::blockext;
 use crate::world::modjars::{layout_of, stamp_of, Assets, ModJars, Pack};
 use crate::world::worldmap::Palette;
 use crate::{instance_by_id, instance_data_dir, is_far, ServerInstance};
@@ -37,6 +38,8 @@ pub struct MapPack {
     pub icon: Option<String>,
     pub on: bool,
     pub of_server: bool,
+    pub author: String,
+    pub extension: bool,
 }
 
 #[derive(Clone, Default)]
@@ -107,21 +110,48 @@ fn words(value: &Value) -> String {
     }
 }
 
-fn describe(path: &Path) -> Option<(String, Option<String>)> {
+struct Described {
+    name: String,
+    about: String,
+    author: String,
+    icon: Option<String>,
+    extension: bool,
+}
+
+fn describe(path: &Path) -> Option<Described> {
     let mut zip = ZipArchive::new(fs::File::open(path).ok()?).ok()?;
     let names: Vec<String> = zip.file_names().filter_map(|name| name.ok().map(|one| one.into_owned())).collect();
     let layout = layout_of(&mut zip, &names, 0);
     if layout.files.is_empty() {
         return None;
     }
-    let about = layout.meta.pointer("/pack/description").map(words).unwrap_or_default();
+    let own =
+        zip.bytes(&format!("{}{}", layout.root, blockext::ABOUT)).and_then(|bytes| serde_json::from_slice::<blockext::About>(&bytes).ok());
+    let extension = own.is_some() || layout.files.iter().any(|(inside, _)| blockext::is_shape(inside));
+    let own = own.unwrap_or_default();
+    let about = match own.description.is_empty() {
+        true => layout.meta.pointer("/pack/description").map(words).unwrap_or_default(),
+        false => own.description,
+    };
     let icon = zip.bytes(&format!("{}pack.png", layout.root)).filter(|bytes| bytes.len() <= MOST_ICON).and_then(|bytes| {
         let small = image::load_from_memory(&bytes).ok()?.thumbnail(64, 64).to_rgba8();
         let mut out = std::io::Cursor::new(Vec::new());
         small.write_to(&mut out, image::ImageFormat::Png).ok()?;
         Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner())))
     });
-    Some((plain(&about), icon))
+    let name = plain(&own.name);
+    let version = plain(&own.version);
+    let name = if name.is_empty() || version.is_empty() { name } else { format!("{name} {version}") };
+    Some(Described { name, about: plain(&about), author: plain(&own.author), icon, extension })
+}
+
+fn broken_shape(path: &Path) -> Option<String> {
+    let mut zip = ZipArchive::new(fs::File::open(path).ok()?).ok()?;
+    let names: Vec<String> = zip.file_names().filter_map(|name| name.ok().map(|one| one.into_owned())).collect();
+    names.into_iter().filter(|name| blockext::is_shape(name)).find_map(|name| {
+        let error = blockext::read(&zip.bytes(&name)?).err()?;
+        Some(format!("{name}: {error}"))
+    })
 }
 
 fn list(app: &AppHandle, instance: &ServerInstance) -> Result<Vec<MapPack>, String> {
@@ -133,10 +163,10 @@ fn list(app: &AppHandle, instance: &ServerInstance) -> Result<Vec<MapPack>, Stri
     let mut found: Vec<MapPack> = ids
         .into_iter()
         .filter_map(|id| {
-            let (about, icon) = describe(&place_of(&library, server.as_deref(), &id)?)?;
+            let Described { name, about, author, icon, extension } = describe(&place_of(&library, server.as_deref(), &id)?)?;
             let file = id.strip_prefix(OF_SERVER).unwrap_or(&id);
-            let name = plain(&file[..file.len() - 4]);
-            Some(MapPack { name, about, icon, on: picked.on.contains(&id), of_server: id.starts_with(OF_SERVER), id })
+            let name = if name.is_empty() { plain(&file[..file.len() - 4]) } else { name };
+            Some(MapPack { name, about, icon, on: picked.on.contains(&id), of_server: id.starts_with(OF_SERVER), author, extension, id })
         })
         .collect();
     found.sort_by_key(|one| picked.on.iter().position(|id| *id == one.id).unwrap_or(usize::MAX));
@@ -236,6 +266,9 @@ fn keep_copy(library: &Path, from: &Path) -> Result<String, String> {
     let meta = fs::metadata(from).map_err(|error| format!("Could not read the resource pack: {error}"))?;
     if !is_pack_name(&name) || !meta.is_file() || meta.len() > MOST_PACK || describe(from).is_none() {
         return Err(format!("{name} is not a resource pack."));
+    }
+    if let Some(problem) = broken_shape(from) {
+        return Err(format!("The extension has a mistake in {problem}"));
     }
     fs::create_dir_all(library).map_err(|error| format!("Could not save the resource pack: {error}"))?;
     let stem = &name[..name.len() - 4];
@@ -376,13 +409,28 @@ mod tests {
         let stone = "assets/minecraft/textures/block/stone.png";
         pack(&root.join("Nice.zip"), &[("pack.mcmeta", META), (stone, "x")]);
         pack(&root.join("world.zip"), &[("level.dat", "x")]);
-        assert_eq!(describe(&root.join("Nice.zip")).unwrap().0, "Nice look");
+        assert_eq!(describe(&root.join("Nice.zip")).unwrap().about, "Nice look");
         assert_eq!(keep_copy(&library, &root.join("Nice.zip")).unwrap(), "Nice.zip");
         assert_eq!(keep_copy(&library, &root.join("Nice.zip")).unwrap(), "Nice.zip");
         assert!(keep_copy(&library, &root.join("world.zip")).is_err());
         pack(&root.join("Nice.zip"), &[("pack.mcmeta", META), (stone, "other")]);
         assert_eq!(keep_copy(&library, &root.join("Nice.zip")).unwrap(), "Nice (2).zip");
         assert_eq!(packs_in(&library), ["Nice (2).zip", "Nice.zip"]);
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn knows_an_extension_and_its_mistakes() {
+        let root = folder("extension");
+        let library = root.join("library");
+        let about = r#"{"name":"Lamp shapes","version":"1.2","author":"Someone","description":"Lamps"}"#;
+        let shape = "assets/lamp/monolab/blocks/post.json";
+        pack(&root.join("lamps.zip"), &[("monolab.json", about), (shape, r#"{"like":"minecraft:stone"}"#)]);
+        pack(&root.join("bad.zip"), &[("monolab.json", about), (shape, r#"{"likes":"minecraft:stone"}"#)]);
+        let found = describe(&root.join("lamps.zip")).unwrap();
+        assert_eq!((found.name.as_str(), found.author.as_str(), found.extension), ("Lamp shapes 1.2", "Someone", true));
+        assert!(keep_copy(&library, &root.join("lamps.zip")).is_ok());
+        assert!(keep_copy(&library, &root.join("bad.zip")).unwrap_err().contains("post.json"));
         fs::remove_dir_all(&root).unwrap();
     }
 

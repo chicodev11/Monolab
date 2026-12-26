@@ -1,6 +1,7 @@
 pub mod advancements;
 mod armor;
 pub mod artstore;
+mod blockext;
 pub mod blockview;
 pub mod chunkstats;
 pub mod chunky;
