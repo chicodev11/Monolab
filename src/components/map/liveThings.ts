@@ -84,6 +84,7 @@ export class LiveThings {
   private held = new Map<string, Held>();
   private suits = new Map<string, Suit>();
   private walkers: Map<string, Body> = new Map();
+  private next = new THREE.Vector3();
   private bubbles = new Map<string, Bubble>();
   private icons = new Map<string, THREE.Texture | null>();
   private asked = new Set<string>();
@@ -306,7 +307,7 @@ export class LiveThings {
     dispose(root);
   }
 
-  update(state: WatchState | null, world: string, walkers: Map<string, Body>, showing: boolean) {
+  update(state: WatchState | null, world: string, walkers: Map<string, Body>, showing: boolean, sees: (at: THREE.Vector3) => boolean = () => true) {
     const now = performance.now();
     const heardAt = state?.at ?? now;
     let dirty = false;
@@ -345,7 +346,7 @@ export class LiveThings {
       const next = spotOf(one);
       const was = thing.track.last;
       if (next.x === was.x && next.y === was.y && next.z === was.z && next.yaw === was.yaw) continue;
-      dirty = true;
+      if (sees(thing.root.position) || sees(this.next.set(next.x - this.origin.x, next.y, next.z - this.origin.z))) dirty = true;
       this.wake(thing);
       thing.track.push({ ...next, at: heardAt });
     }
@@ -488,7 +489,7 @@ export class LiveThings {
     return thing.amount > 0.01;
   }
 
-  step(target: THREE.Vector3, cut: number | null, eye: THREE.Vector3) {
+  step(target: THREE.Vector3, cut: number | null, eye: THREE.Vector3, sees: (at: THREE.Vector3) => boolean = () => true) {
     const now = performance.now();
     const playAt = this.playback.time(now) - Math.max(0, THING_MS - this.playback.period);
     let moving = false;
@@ -501,8 +502,8 @@ export class LiveThings {
       if (bobbing) this.wake(thing);
       else if (thing.resting) continue;
       const swinging = this.place(thing, playAt, now, bobbing);
-      if (swinging || bobbing || falling || playAt < thing.track.last.at) moving = true;
-      else this.rest(thing);
+      if (!swinging && !bobbing && !falling && playAt >= thing.track.last.at) this.rest(thing);
+      else if (thing.root.visible && sees(thing.root.position)) moving = true;
     }
     for (const [name, bubble] of this.bubbles) {
       if (now < bubble.until) {

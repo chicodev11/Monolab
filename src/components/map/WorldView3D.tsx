@@ -24,6 +24,7 @@ import { putCell, taller } from "./deepSlices";
 import { DeepView } from "./deepView";
 import { FarView } from "./farView";
 import { PieceBook, askAgain, askPieces, drawsNative, type Piece } from "./tileNative";
+import { Sight, gapOf, sameMark, shadowGap, waitFor } from "./sight";
 import { CHUNK, DROP, LOAD, SLAB, Slabs, batches, disc } from "./slabs";
 import { chunksOf, closestGaps, gapsInside, missedBlocks, spreadGaps, tilesOf } from "./gaps";
 import { looksWanted } from "./tileBuild";
@@ -114,8 +115,6 @@ const lookTurn = () => (LOOK_TURN * readLookSpeed()) / 100;
 const JOLT = 300;
 const DRAG_PX = 4;
 const OPENING_TILT = 0.9;
-const SHADOW_NEAR = 64;
-const SHADOW_SLOW_MS = 100;
 const TAP_PX = 5;
 const MOST_STROKE = 1000;
 const MOST_HIGH = 2032;
@@ -129,8 +128,6 @@ const DETAIL_HIGH = 1600;
 const INSIDE_NEAR = 60;
 const INSIDE_FAR = 90;
 const REFILL = 512;
-const CALM_GAP = 30;
-const AWAY_GAP = 48;
 const HANDS_MS = 400;
 const AWAY_WATCH_MS = 240;
 const DIG_REACH = 7;
@@ -923,6 +920,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     let oreTurn = 0;
     let oreBusy = false;
     let latest: WatchState | null = null;
+    const sight = new Sight();
+    const newSpot = new THREE.Vector3();
+    const sees = (at: THREE.Vector3) => sight.sees(at);
     let watchEyes: (state: WatchState | null) => void = () => {};
     let driver: Driver | null = null;
     let savedAt = 0;
@@ -1208,33 +1208,46 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     let handsAt = 0;
     let drewAt = 0;
     let own = false;
+    let paving = false;
+    let later = 0;
     const hands = () => (handsAt = performance.now());
-    const gapNow = (now: number) => {
-      const seated = !!watchingRef.current;
-      if (!document.hasFocus()) return seated ? CALM_GAP : AWAY_GAP;
-      return own || seated || flyer || now - handsAt < HANDS_MS ? 0 : CALM_GAP;
-    };
+    const gapNow = (now: number) =>
+      gapOf({
+        focused: document.hasFocus(),
+        seated: !!watchingRef.current,
+        handled: own || !!flyer || now - handsAt < HANDS_MS,
+        near: paving ? 0 : sight.near,
+        weather: extras.storm,
+      });
     const draw = () => {
+      const asked = performance.now();
+      const wait = waitFor(gapNow(asked), asked - drewAt);
+      if (wait > 0) {
+        if (!later)
+          later = window.setTimeout(() => {
+            later = 0;
+            draw();
+          }, wait);
+        return;
+      }
+      window.clearTimeout(later);
+      later = 0;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const now = performance.now();
-        if (now - drewAt < gapNow(now)) {
-          draw();
-          return;
-        }
-        drewAt = now;
+        drewAt = performance.now();
         const busyNow = glide();
         const settling = layPieces();
+        paving = settling;
         const drawnAt = performance.now();
-        if (busyNow && walkers.size && drawnAt - shadowAt >= (camera.position.distanceTo(controls.target) > SHADOW_NEAR ? SHADOW_SLOW_MS : 0)) {
+        if (busyNow && drawnAt - shadowAt >= shadowGap(sight.near)) {
           shadowAt = drawnAt;
           renderer.shadowMap.needsUpdate = true;
         }
         const climbing = climb();
         const turning = watchingRef.current?.eyes || flyer ? false : controls.update();
         const flown = fly();
-        own = turning || climbing || flown;
-        if (own || busyNow || settling) draw();
+        own = (turning && !watchingRef.current) || climbing || flown;
+        if (own || turning || busyNow || settling) draw();
         follow();
         placePins();
         renderer.render(scene, camera);
@@ -1326,14 +1339,16 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     const glide = () => {
       const now = performance.now();
       let moving = false;
+      sight.look(camera);
       const eyesOf = watchingRef.current?.eyes ? watchingRef.current.name : null;
       const playAt = playback.time(now);
       for (const [name, walker] of walkers) {
+        let went = false;
         const spot = walker.track.at(playAt);
         const down = walker.fell === null ? 0 : now - walker.fell;
         walker.body.visible = name !== eyesOf && down < FALL_MS && (deep.shown === null || spot.y < deep.shown);
         redden(walker.body, walker.fell !== null);
-        if (walker.fell !== null && down < FALL_MS) moving = true;
+        if (walker.fell !== null && down < FALL_MS) went = true;
         const step = Math.max(1, now - walker.tick);
         walker.tick = now;
         const lying = isFlat(spot.lie);
@@ -1345,7 +1360,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         const flatWas = walker.flat + walker.sit;
         walker.flat = walker.lie === "sleep" ? (lying ? 1 : 0) : ease(walker.flat, lying, step, reducedMotion());
         walker.sit = ease(walker.sit, spot.lie === "ride", step, reducedMotion());
-        if (walker.flat + walker.sit !== flatWas) moving = true;
+        if (walker.flat + walker.sit !== flatWas) went = true;
         walker.crouch += ((sneaks ? 1 : 0) - walker.crouch) * (reducedMotion() ? 1 : 1 - Math.exp(-Math.min(step, 50) / SNEAK_MS));
         walker.eye = spot.y + THREE.MathUtils.lerp(EYE - SNEAK_EYE * walker.crouch, walker.lie === "sleep" ? BED_EYE : FLAT_EYE, walker.flat);
         walker.place.set(spot.x - origin.x, spot.y - SNEAK_DROP * walker.crouch, spot.z - origin.z);
@@ -1364,7 +1379,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         walker.body.quaternion.copy(way);
         if (walker.fell !== null && !reducedMotion()) walker.body.rotateZ(tiltAt(down));
         walker.body.position.copy(walker.place).add(shift);
-        if (walker.flat > 0 && walker.lie === "spin") moving = true;
+        if (walker.flat > 0 && walker.lie === "spin") went = true;
         const speed = travelled / (step / 1000);
         const still = reducedMotion();
         const upright = 1 - Math.max(walker.sit, walker.lie === "swim" || walker.lie === "crawl" ? 0 : walker.flat);
@@ -1388,9 +1403,10 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
             glide: walker.lie === "glide" ? walker.flat : 0,
             sit: walker.sit,
           });
-          if (hit < 1) moving = true;
+          if (hit < 1) went = true;
         }
-        if (playAt < walker.track.last.at || Math.abs(turn(bodyWas, bodyYaw)) > 0.05 || walker.amount > 0.01 || Math.abs(walker.crouch - (walker.sneak ? 1 : 0)) > 0.01) moving = true;
+        if (playAt < walker.track.last.at || Math.abs(turn(bodyWas, bodyYaw)) > 0.05 || walker.amount > 0.01 || Math.abs(walker.crouch - (walker.sneak ? 1 : 0)) > 0.01) went = true;
+        if (went && (sight.sees(walker.place) || name === watchingRef.current?.name)) moving = true;
       }
       const chosen = watchingRef.current;
       const target = chosen && walkers.get(chosen.name);
@@ -1413,7 +1429,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         openRoof(chosen.eyes ? (native ? null : layerFor(target.eye, top, roof)) : picked === null ? roofFor(spot.y, top, roof) : null);
       }
       if (driver) moving = true;
-      if (extras.step(controls.target, deep.shown, camera.position)) moving = true;
+      if (extras.step(controls.target, deep.shown, camera.position, sees)) moving = true;
       if (flashes.step(now)) moving = true;
       return moving;
     };
@@ -1537,7 +1553,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       if (state) playback.heard(heardAt, now);
       const here = state?.players.filter((one) => one.world === world) ?? [];
       const seen = new Set(here.map((one) => one.name));
-      let dirty = here.length > 0;
+      let dirty = false;
+      sight.look(camera);
       const time = state?.times?.[world];
       if (typeof time === "number" && setTime(time)) dirty = true;
       const list = here.map((one) => one.name).sort();
@@ -1567,13 +1584,18 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         const mark: Mark = { at: heardAt, x: one.x ?? 0, y: one.y ?? 0, z: one.z ?? 0, yaw: one.yaw ?? 0, pitch: one.pitch ?? 0, sneak: one.sneak, lie: one.pose, bed: one.bed, swing: one.swing ?? 0 };
         const walker = walkers.get(one.name);
         if (!walker) {
+          dirty = true;
           dress(one.name);
           const body = shaded(makePerson(one.name, 1, dresses.get(one.name) ?? undefined, false));
           body.visible = !(watchingRef.current?.eyes && watchingRef.current.name === one.name);
           people.add(body);
           walkers.set(one.name, { body, track: new Track(mark), facing: one.body ?? mark.yaw, dressed: !!dresses.get(one.name), stride: 0, amount: 0, last: new THREE.Vector3(mark.x - origin.x, mark.y, mark.z - origin.z), tick: now, swings: one.swing ?? 0, swingAt: -SWING_MS, sneak: one.sneak, crouch: one.sneak ? 1 : 0, eye: mark.y + EYE, head: mark.yaw, pitch: mark.pitch, holding: !!one.hand, fell: one.dead ? -Infinity : null, place: new THREE.Vector3(mark.x - origin.x, mark.y, mark.z - origin.z), lie: isFlat(one.pose) ? one.pose : null, bed: one.bed, flat: isFlat(one.pose) ? 1 : 0, sit: one.pose === "ride" ? 1 : 0 });
         } else {
-          walker.track.push(mark, playback.period);
+          if (walker.holding !== !!one.hand || (walker.fell !== null) !== one.dead) dirty = true;
+          if (!sameMark(mark, walker.track.last)) {
+            walker.track.push(mark, playback.period);
+            if (one.name === watchingRef.current?.name || sight.sees(walker.place) || sight.sees(newSpot.set(mark.x - origin.x, mark.y, mark.z - origin.z))) dirty = true;
+          }
           walker.holding = !!one.hand;
           walker.fell = one.dead ? (walker.fell ?? now) : null;
         }
@@ -1583,7 +1605,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         firstRef.current = null;
         choose(next);
       }
-      if (extras.update(state, world, walkers, entitiesRef.current)) dirty = true;
+      if (extras.update(state, world, walkers, entitiesRef.current, sees)) dirty = true;
       if (extras.storm !== storm) {
         storm = extras.storm;
         sunAngle = Infinity;
@@ -2986,6 +3008,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       setModsWait(false);
       dome.dispose();
       watch.disconnect();
+      window.clearTimeout(later);
       cancelAnimationFrame(frame);
       renderer.domElement.removeEventListener("wheel", wheeled);
       for (const tile of tiles.values()) if (tile.group) disposeTile(tile.group);
