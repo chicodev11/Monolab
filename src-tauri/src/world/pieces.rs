@@ -17,7 +17,8 @@ use crate::app::locks::LockExt;
 use crate::server::commands::{area_regions, skins_of};
 use crate::{instance_by_id, is_far, level_name_any, off_runtime, remote, AppState, ServerInstance};
 
-const LOOK: u32 = 1;
+const LOOK: u32 = 4;
+const WHOLE: u8 = 1;
 const EDGE: i32 = 1 + BLEND as i32;
 const MOST_CHUNKS: usize = 64;
 const MOST_SPREAD: i32 = 14;
@@ -42,6 +43,8 @@ struct Ask {
     #[serde(default)]
     past: String,
     joined: bool,
+    #[serde(default)]
+    whole: bool,
     chunks: Vec<Spot>,
     book: Known,
 }
@@ -159,8 +162,8 @@ impl Source {
         }
     }
 
-    fn read(&self, bounds: Bounds) -> super::blockview::Reader {
-        let Some(folder) = &self.folder else { return read_live_box(bounds, &self.regions, false, &self.live) };
+    fn read(&self, bounds: Bounds, whole: bool) -> super::blockview::Reader {
+        let Some(folder) = &self.folder else { return read_live_box(bounds, &self.regions, whole, &self.live) };
         let mut wanted: HashMap<Spot, HashSet<Spot>> = HashMap::new();
         for z in bounds.z0 >> 4..=bounds.z1 >> 4 {
             for x in bounds.x0 >> 4..=bounds.x1 >> 4 {
@@ -169,7 +172,7 @@ impl Source {
         }
         let regions: Vec<RegionBytes> =
             wanted.into_iter().map(|((x, z), chunks)| ((x, z), slim(&folder.join(format!("r.{x}.{z}.mca")), &chunks))).collect();
-        read_live_box(bounds, &regions, false, &self.live)
+        read_live_box(bounds, &regions, whole, &self.live)
     }
 }
 
@@ -261,9 +264,10 @@ fn make(
     style: &Style,
     palette: &super::worldmap::Palette,
     chunks: &[Spot],
+    whole: bool,
 ) -> Vec<Made> {
     let Some(bounds) = around(chunks, EDGE) else { return Vec::new() };
-    let Raw { view, cells, light, columns } = source.read(bounds).raw(palette, &[]);
+    let Raw { view, cells, light, columns } = source.read(bounds, whole).raw(palette, &[]);
     let ground = Ground {
         width: view.width as usize,
         height: view.height as usize,
@@ -282,11 +286,12 @@ fn make(
     let gaps: HashMap<Spot, u32> = view.gaps.iter().map(|one| ((one.0, one.1), one.2)).collect();
     let mut out = Vec::new();
     for piece in pieces {
-        let Some(kept) = mesher::kept_of(&ground, piece.spot) else { continue };
-        let told = digest(view.y, kept.height, &kept.names, &kept.cells);
+        let Some(kept) = mesher::kept_of(&ground, piece.spot, whole) else { continue };
+        let low = view.y + kept.from as i32;
+        let told = digest(low, kept.height, &kept.names, &kept.cells);
         let shown = BlockBox {
             x: piece.spot.0 * 16 - 1,
-            y: view.y,
+            y: low,
             z: piece.spot.1 * 16 - 1,
             width: 18,
             height: kept.height as i32,
@@ -329,13 +334,17 @@ fn draw(app: &AppHandle, instance: &ServerInstance, source: Source, ask: Ask) ->
         .chunks
         .iter()
         .filter(|one| store.is_some() && !round(**one).any(|spot| source.live.contains_key(&spot)))
-        .map(|one| (*one, sign(&heads, round(*one))))
+        .map(|one| {
+            let mut sign = sign(&heads, round(*one));
+            sign.extend(ask.whole.then_some(WHOLE));
+            (*one, sign)
+        })
         .collect();
     let kept = store.map(|store| store.pieces(&instance.id, &ask.world, &style.shelf, &still)).unwrap_or_default();
     let mut packs: HashMap<Spot, Arc<Small>> = kept.into_iter().map(|(spot, one)| (spot, Arc::new(one))).collect();
     let missing: Vec<Spot> = ask.chunks.iter().filter(|one| !packs.contains_key(one)).copied().collect();
     if !missing.is_empty() {
-        let made = make(app, instance, &source, &style, &palette, &missing);
+        let made = make(app, instance, &source, &style, &palette, &missing, ask.whole);
         let signs: HashMap<Spot, Vec<u8>> = still.into_iter().collect();
         let mut fresh = Vec::new();
         let mut told = Vec::new();
@@ -443,7 +452,7 @@ fn digested(app: &AppHandle, instance: &ServerInstance, source: &Source, world: 
     let Some(bounds) = around(&missing, 1) else { return out };
     let palettes = app.state::<AppState>().map_palettes.clone();
     let (palette, _) = tiles::instance_palette(app, instance, &palettes);
-    let Raw { view, cells, .. } = source.read(bounds).raw(&palette, &[]);
+    let Raw { view, cells, .. } = source.read(bounds, false).raw(&palette, &[]);
     let ground = Ground {
         width: view.width as usize,
         height: view.height as usize,
@@ -461,8 +470,8 @@ fn digested(app: &AppHandle, instance: &ServerInstance, source: &Source, world: 
     let signs: HashMap<Spot, Vec<u8>> = still.into_iter().collect();
     let mut told = Vec::new();
     for spot in &missing {
-        let Some(kept) = mesher::kept_of(&ground, *spot) else { continue };
-        let one = digest(view.y, kept.height, &kept.names, &kept.cells);
+        let Some(kept) = mesher::kept_of(&ground, *spot, false) else { continue };
+        let one = digest(view.y + kept.from as i32, kept.height, &kept.names, &kept.cells);
         if let Some(sign) = signs.get(spot) {
             told.push(Told { spot: *spot, sign: sign.clone(), body: serde_json::to_string(&one).unwrap_or_default() });
         }

@@ -128,10 +128,17 @@ const DETAIL_HIGH = 1600;
 const INSIDE_NEAR = 60;
 const INSIDE_FAR = 90;
 const REFILL = 512;
+const CALM_GAP = 30;
+const AWAY_GAP = 48;
+const HANDS_MS = 400;
+const AWAY_WATCH_MS = 240;
+const DIG_REACH = 7;
+const DIG_UNDER = 10;
+const DIG_FLOOR = 8;
 const CHANGES = 64;
 const LOWEST: Record<string, number> = { "minecraft:the_nether": 0, "minecraft:the_end": 0 };
 
-type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | Uint8Array | null; light: Uint8Array | null; made: number; told: (() => void)[]; drawing?: boolean; stale?: boolean };
+type Tile = { group: THREE.Group | null; gone: boolean; box: BlockBox | null; cells: Uint16Array | Uint8Array | null; light: Uint8Array | null; made: number; told: (() => void)[]; drawing?: boolean; stale?: boolean; deep?: boolean };
 const xrayLabel = (kind: XrayKind) => {
   const labels: Record<XrayKind, string> = {
     diamond: tr("Diamond ore"),
@@ -760,8 +767,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       box.light = "";
       return { box, cells: done.cells, light: done.light, ground: done.ground, group: groupOf(done.built, bank) };
     };
-    const readPieces = async (chunks: [number, number][], gone: () => boolean) => {
-      const buffer = await askPieces(serverId, { world, past: pastFile, joined: joined.current, chunks }, pieces);
+    const readPieces = async (chunks: [number, number][], gone: () => boolean, whole = false) => {
+      const buffer = await askPieces(serverId, { world, past: pastFile, joined: joined.current, whole, chunks }, pieces);
       if (!buffer || gone()) return null;
       const { pieces: found, leaf, waiting } = pieces.open(buffer);
       if (waiting) waitMods();
@@ -983,6 +990,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       seeFar();
       kept.near(camera.position.distanceTo(controls.target));
       dome.mesh.position.copy(camera.position);
+      const below = buried();
+      dome.mesh.visible = !below;
+      bank.cave(below);
       bank.focus(controls.target.x, controls.target.z);
       const x = Math.round(controls.target.x / 32) * 32;
       const z = Math.round(controls.target.z / 32) * 32;
@@ -992,6 +1002,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       sun.position.copy(snapped).addScaledVector(sunWay, reach * 2);
       renderer.shadowMap.needsUpdate = true;
     };
+    let buried = () => false;
     let held = false;
     let stand = () => {};
     let zoomLeft = 0;
@@ -1191,9 +1202,24 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const tile = tiles.get(`${Math.floor((x + origin.x) / unit)},${Math.floor((z + origin.z) / unit)}`);
       return tile?.box && tile.cells ? surfaceAt(tile.box, tile.cells, x + origin.x, z + origin.z) : null;
     };
+    let handsAt = 0;
+    let drewAt = 0;
+    let own = false;
+    const hands = () => (handsAt = performance.now());
+    const gapNow = (now: number) => {
+      const seated = !!watchingRef.current;
+      if (!document.hasFocus()) return seated ? CALM_GAP : AWAY_GAP;
+      return own || seated || flyer || now - handsAt < HANDS_MS ? 0 : CALM_GAP;
+    };
     const draw = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        const now = performance.now();
+        if (now - drewAt < gapNow(now)) {
+          draw();
+          return;
+        }
+        drewAt = now;
         const busyNow = glide();
         const settling = layPieces();
         const drawnAt = performance.now();
@@ -1204,7 +1230,8 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         const climbing = climb();
         const turning = watchingRef.current?.eyes || flyer ? false : controls.update();
         const flown = fly();
-        if (turning || busyNow || climbing || flown || settling) draw();
+        own = turning || climbing || flown;
+        if (own || busyNow || settling) draw();
         follow();
         placePins();
         renderer.render(scene, camera);
@@ -1380,7 +1407,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         }
         settle();
         const top = topAt(spot.x, spot.z);
-        openRoof(chosen.eyes ? layerFor(target.eye, top, roof) : picked === null ? roofFor(spot.y, top, roof) : null);
+        openRoof(chosen.eyes ? (native ? null : layerFor(target.eye, top, roof)) : picked === null ? roofFor(spot.y, top, roof) : null);
       }
       if (driver) moving = true;
       if (extras.step(controls.target, deep.shown, camera.position)) moving = true;
@@ -1894,6 +1921,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       draw();
     };
     let nextAsk = 0;
+    let askedAt = 0;
     const tick = () => {
       if (asking || closed) return;
       readSaved(true);
@@ -1902,7 +1930,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         if (walkers.size || latest) apply(null);
         return;
       }
-      if (performance.now() < nextAsk) return;
+      const calm = !document.hasFocus() && !watchingRef.current && !driver;
+      if (performance.now() < nextAsk || (calm && performance.now() - askedAt < AWAY_WATCH_MS)) return;
+      askedAt = performance.now();
       asking = true;
       const mine = watchingRef.current?.eyes ? latest?.players.find((one) => one.name === watchingRef.current?.name)?.uuid : undefined;
       void commands
@@ -2001,7 +2031,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         const file = pastFile;
         const held = chunks.map(([x, z]) => tiles.get(`${x},${z}`));
         refilling++;
-        void readPieces(chunks, () => closed || file !== pastFile)
+        void readPieces(chunks, () => closed || file !== pastFile, held.some((tile) => tile?.deep))
           .then((found) => {
             const done: Tile[] = [];
             found?.forEach((piece, at) => {
@@ -2017,8 +2047,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
             caughtUp(done);
             stand();
             draw();
+            digDown();
           })
-          .catch(() => {})
+          .catch(() => {
+            for (const tile of held) if (tile) tile.deep = false;
+          })
           .finally(() => {
             refilling--;
             for (const [x, z] of chunks) filling.delete(`${x},${z}`);
@@ -2026,6 +2059,25 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           });
       }
     };
+    const under = native ? disc(DIG_REACH) : [];
+    buried = () => {
+      if (!native || closed || !(flyer || watchingRef.current?.eyes)) return false;
+      const { x, y, z } = camera.position;
+      const box = tiles.get(`${Math.floor((x + origin.x) / CHUNK)},${Math.floor((z + origin.z) / CHUNK)}`)?.box;
+      if (!box) return false;
+      return y < box.y + DIG_FLOOR || (topAt(x, z) ?? y) - y > DIG_UNDER;
+    };
+    const digDown = () => {
+      if (!buried()) return;
+      const [cx, cz] = [Math.floor((camera.position.x + origin.x) / CHUNK), Math.floor((camera.position.z + origin.z) / CHUNK)];
+      const keys = under.map(([dx, dz]) => `${cx + dx},${cz + dz}`).filter((key) => {
+        const tile = tiles.get(key);
+        return tile?.box && !tile.deep && !filling.has(key);
+      });
+      for (const key of keys) tiles.get(key)!.deep = true;
+      if (keys.length) refillAll(keys);
+    };
+    let dugAt = "";
     let gapsAsked = false;
     const askGaps = () => {
       if (gapsAsked || closed || pastFile || !runningRef.current || document.hidden) return;
@@ -2184,6 +2236,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
           }
           ranged(ready.flatMap((tile) => tile.box ?? []));
           caughtUp(ready);
+          digDown();
           stand();
           setLoading(false);
           land();
@@ -2315,6 +2368,11 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       const spot = flyer
         ? { x: Math.floor(camera.position.x + origin.x), y: Math.floor(camera.position.y), z: Math.floor(camera.position.z + origin.z) }
         : { x: Math.round(x), y: null, z: Math.round(z) };
+      const dug = `${Math.floor((camera.position.x + origin.x) / CHUNK)},${Math.floor(camera.position.y / 4)},${Math.floor((camera.position.z + origin.z) / CHUNK)}`;
+      if (dug !== dugAt) {
+        dugAt = dug;
+        digDown();
+      }
       setWhere((was) => (was.x === spot.x && was.y === spot.y && was.z === spot.z ? was : spot));
       return { x, z };
     };
@@ -2345,7 +2403,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       camera.position.y = THREE.MathUtils.clamp(camera.position.y + (y * ms) / 1000, -128, 1024);
       camera.position.z += (z * ms) / 1000;
       face();
-      const layer = layerFor(camera.position.y, topAt(camera.position.x, camera.position.z), flyer.layer);
+      const layer = native ? null : layerFor(camera.position.y, topAt(camera.position.x, camera.position.z), flyer.layer);
       if (layer !== flyer.layer) {
         flyer.layer = layer;
         deep.set(layer);
@@ -2502,6 +2560,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       event.preventDefault();
       event.stopPropagation();
     };
+    canvas.addEventListener("pointerdown", hands, true);
+    canvas.addEventListener("pointermove", hands, true);
+    canvas.addEventListener("wheel", hands, { capture: true, passive: true });
     canvas.addEventListener("pointerdown", strokeDown, true);
     canvas.addEventListener("pointermove", strokeMove, true);
     canvas.addEventListener("pointerup", strokeUp, true);
@@ -2531,7 +2592,7 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
         const way = controls.target.clone().sub(camera.position);
         flyer = { ...anglesOf(way), speed: { x: 0, y: 0, z: 0 }, tick: performance.now(), layer: null };
         flyer.pitch = tilt(flyer.pitch);
-        deep.prepare(true);
+        if (!native) deep.prepare(true);
         if (deep.shown !== null || picked !== null) deep.set(null);
         controls.enabled = false;
         camera.near = 0.1;
@@ -2785,11 +2846,13 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
     };
     let eyesBefore = false;
     look.current = (next) => {
-      deep.prepare(!!next || !!flyer);
+      if (!native) deep.prepare(!!next || !!flyer);
+      const inside = native && !!next?.eyes;
       bank.bright(!!next?.eyes);
-      roof = next ? roof : null;
-      if (!next && !flyer && deep.shown !== picked) {
-        deep.set(picked);
+      roof = next && !inside ? roof : null;
+      const cut = inside ? null : picked;
+      if ((!next || inside || (native && eyesBefore)) && !flyer && deep.shown !== cut) {
+        deep.set(cut);
         covered();
       }
       if (next?.eyes) sound.start();
@@ -2862,6 +2925,9 @@ export function WorldView3D({ serverId, serverName, world, center, span, running
       window.removeEventListener("keydown", driveKeyed, true);
       window.removeEventListener("keyup", driveKeyed, true);
       letGo();
+      canvas.removeEventListener("pointerdown", hands, true);
+      canvas.removeEventListener("pointermove", hands, true);
+      canvas.removeEventListener("wheel", hands, true);
       canvas.removeEventListener("pointerdown", tapped);
       canvas.removeEventListener("pointerup", tapped);
       lightUp.current = () => {};

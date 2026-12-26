@@ -10,7 +10,7 @@ export type Piece = { box: BlockBox | null; ground: number | null; parts: (Piece
 type PartHead = { quads: number; sides: Side[]; bounds: Bounds; at: number };
 type PieceHead = { box: BlockBox | null; ground: number | null; parts: (PartHead | null)[]; wide: boolean; cells: number; light: number; lit: boolean };
 type AnswerHead = { serial: number; shapes: [number, number]; sheets: [number, string[]]; sizes: number[]; waiting: boolean };
-export type PieceAsk = { world: string; past: string; joined: boolean; chunks: [number, number][] };
+export type PieceAsk = { world: string; past: string; joined: boolean; whole: boolean; chunks: [number, number][] };
 
 const HOST = onWeb ? "/api-map" : "http://maptile.localhost";
 export const WORDS = 6;

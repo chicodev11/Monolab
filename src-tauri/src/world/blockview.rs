@@ -9,7 +9,8 @@ pub const MAX_SIDE: i32 = 256;
 pub const MAX_HEIGHT: i32 = 96;
 pub const MAX_SCAN: i32 = 384;
 const MAX_DEEP: i32 = 1024;
-const DIG: i32 = 12;
+pub const DIG: i32 = 12;
+const DIM: u8 = 5;
 const MAX_EXTRA: usize = 512;
 const MAX_CELLS: i32 = 4_000_000;
 const MAX_TALL: i32 = 7_000_000;
@@ -757,6 +758,10 @@ fn veil_of(state: &str) -> Veil {
     }
 }
 
+pub fn lands_of(names: &[String]) -> Vec<bool> {
+    names.iter().map(|name| veil_of(name) == Veil::Solid).collect()
+}
+
 pub struct Reader {
     bounds: Bounds,
     names: Vec<String>,
@@ -1045,6 +1050,22 @@ impl Reader {
         let mut b = self.bounds;
         let layer = (b.width() * b.depth()) as usize;
         let floor = self.floor.unwrap_or(b.y0);
+        let lands = lands_of(&self.names);
+        let mut open = vec![true; layer];
+        let mut ground = None;
+        for (at, (cells, light)) in self.cells.chunks(layer).zip(self.light.chunks_mut(layer)).enumerate().rev() {
+            for ((open, cell), light) in open.iter_mut().zip(cells).zip(light) {
+                if !*open {
+                    continue;
+                }
+                if lands[*cell as usize] {
+                    *open = false;
+                    ground = Some(b.y0 + at as i32);
+                } else if *light >> 4 < DIM {
+                    *light = DIM << 4 | *light & 15;
+                }
+            }
+        }
         let filled = |y: i32| self.cells[(y - b.y0) as usize * layer..(y - b.y0 + 1) as usize * layer].iter().any(|one| *one != 0);
         let most = MAX_HEIGHT.min((MAX_CELLS / (b.width() * b.depth())).max(32));
         let mut cells = &self.cells[..];
@@ -1056,14 +1077,9 @@ impl Reader {
             b.y1 = top;
         } else if b.height() > most {
             let top = (b.y0..=b.y1).rev().find(|y| filled(*y)).unwrap_or(b.y0 + most - 1).max(b.y0 + most - 1);
-            let mut tops: Vec<i32> =
-                (0..layer).filter_map(|column| (b.y0..=top).rev().find(|y| cells[(y - b.y0) as usize * layer + column] != 0)).collect();
-            tops.sort_unstable();
-            let ground = tops.first().copied().unwrap_or(top);
-            let usual = tops.get(tops.len() / 20).copied().unwrap_or(top) - DIG;
+            let ground = ground.unwrap_or(top);
             let tall = (MAX_TALL / (b.width() * b.depth())).max(most);
-            let reach = if top - most + 1 > usual { tall } else { most };
-            let low = (top - reach + 1).max(ground - DIG).min(top - 15).max(b.y0);
+            let low = (top - tall + 1).max(ground - DIG).min(top - 15).max(b.y0);
             cells = &cells[(low - b.y0) as usize * layer..(top - b.y0 + 1) as usize * layer];
             light = &light[(low - b.y0) as usize * layer..(top - b.y0 + 1) as usize * layer];
             b.y0 = low;
@@ -1396,6 +1412,20 @@ mod tests {
         }
         let view = reader.finish(&Palette::empty(), &[]);
         assert_eq!((view.y, view.y + view.height - 1), (63 - DIG, 239));
+    }
+
+    #[test]
+    fn keeps_the_sea_floor() {
+        let mut reader = Reader::new(Bounds::fit(0, -64, 0, 9, 319, 9));
+        let (stone, water, kelp) = (reader.id("minecraft:stone"), reader.id("minecraft:water[level=0]"), reader.id("minecraft:kelp_plant"));
+        for column in 0..100 {
+            for y in 21..63 {
+                reader.cells[(y + 64) as usize * 100 + column] = if column % 7 == 0 { kelp } else { water };
+            }
+            reader.cells[(20 + 64) * 100 + column] = stone;
+        }
+        let view = reader.finish(&Palette::empty(), &[]);
+        assert_eq!((view.y, view.y + view.height - 1), (20 - DIG, 62));
     }
 
     #[test]

@@ -4,6 +4,7 @@ use std::f64::consts::FRAC_1_SQRT_2;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use super::blockview::{lands_of, DIG};
 use crate::app::locks::LockExt;
 
 const WATER: [&str; 2] = ["water", "bubble_column"];
@@ -919,13 +920,14 @@ impl Scene<'_> {
             }
         }
         for step in 1..=DEEP {
-            for at in std::mem::take(&mut turns[step as usize]) {
+            while let Some(at) = turns[step as usize].pop() {
                 let at = at as usize;
+                let wet = self.kinds[g.cells[at] as usize].water;
                 if seen[at] <= step {
                     continue;
                 }
                 seen[at] = step;
-                if step == DEEP {
+                if step == DEEP && !wet {
                     continue;
                 }
                 let (x, z) = (at % w, at / w % d);
@@ -938,8 +940,9 @@ impl Scene<'_> {
                         _ => false,
                     };
                     let Some(next) = at.checked_add_signed(*by).filter(|one| !out && *one < size) else { continue };
-                    if seen[next] > step + 1 && !closed(next) {
-                        turns[step as usize + 1].push(next as u32);
+                    let there = step + u8::from(!wet || !self.kinds[g.cells[next] as usize].water);
+                    if there <= DEEP && seen[next] > there && !closed(next) {
+                        turns[there as usize].push(next as u32);
                     }
                 }
             }
@@ -1108,6 +1111,7 @@ fn part_of(kind: usize, quads: &[Quad], shapes: &[Shape]) -> Part {
 }
 
 pub struct Kept {
+    pub from: usize,
     pub height: usize,
     pub cells: Vec<u16>,
     pub light: Vec<u8>,
@@ -1141,7 +1145,7 @@ fn mixed(ground: &Ground, column: usize) -> Option<[u32; 3]> {
     })
 }
 
-pub fn kept_of(ground: &Ground, chunk: (i32, i32)) -> Option<Kept> {
+pub fn kept_of(ground: &Ground, chunk: (i32, i32), whole: bool) -> Option<Kept> {
     const SIDE: usize = 18;
     let x0 = usize::try_from(chunk.0 * 16 - 1 - ground.corner[0]).ok()?;
     let z0 = usize::try_from(chunk.1 * 16 - 1 - ground.corner[2]).ok()?;
@@ -1154,14 +1158,23 @@ pub fn kept_of(ground: &Ground, chunk: (i32, i32)) -> Option<Kept> {
         at..at + SIDE
     };
     let full = |y: usize| (0..SIDE).any(|z| ground.cells[row(y, z)].iter().any(|one| *one != 0));
-    let height = ((0..ground.height).rev().find(|y| full(*y)).unwrap_or(0) + 2).min(ground.height).max(1);
+    let top = ((0..ground.height).rev().find(|y| full(*y)).unwrap_or(0) + 2).min(ground.height).max(1);
+    let from = if whole {
+        0
+    } else {
+        let lands = lands_of(ground.names);
+        let land = |x: usize, z: usize| (0..top).rev().find(|y| lands[ground.cells[row(*y, z).start + x] as usize]);
+        let low = (0..SIDE * SIDE).filter_map(|at| land(at % SIDE, at / SIDE)).min().unwrap_or(top);
+        low.saturating_sub(DIG as usize).min(top.saturating_sub(16))
+    };
+    let height = top - from;
     let mut moved = vec![u16::MAX; ground.names.len()];
     moved[0] = 0;
     let mut names = vec![ground.names[0].clone()];
     let mut colors = vec![ground.colors.first().copied().unwrap_or(PLAIN_COLOR)];
     let mut cells = Vec::with_capacity(SIDE * SIDE * height);
     let mut light = Vec::with_capacity(SIDE * SIDE * height);
-    for y in 0..height {
+    for y in from..top {
         for z in 0..SIDE {
             for id in &ground.cells[row(y, z)] {
                 let slot = &mut moved[*id as usize];
@@ -1197,7 +1210,7 @@ pub fn kept_of(ground: &Ground, chunk: (i32, i32)) -> Option<Kept> {
         .filter_map(|column| (0..height).rev().find(|y| cells[y * SIDE * SIDE + column] != 0).map(|y| y + 1))
         .collect();
     let mean = (!tops.is_empty()).then(|| tops.iter().sum::<usize>() as f64 / tops.len() as f64);
-    Some(Kept { height, cells, light, names, colors, tints: tints.into_flattened(), columns, ground: mean })
+    Some(Kept { from, height, cells, light, names, colors, tints: tints.into_flattened(), columns, ground: mean })
 }
 
 #[derive(serde::Serialize)]
@@ -1375,9 +1388,9 @@ mod tests {
         assert!(made.parts[0].quads.len() >= 40 && made.parts[INNER].quads.len() >= 40);
         assert!(made.parts[0].quads.iter().all(|one| (16..32).contains(&(one[0] & 255))));
         assert!(made.parts[INNER].bounds[4] < 2048.0 + 32.0);
-        let kept = kept_of(&ground, (1, 1)).unwrap();
+        let kept = kept_of(&ground, (1, 1), true).unwrap();
         assert_eq!((kept.height, kept.cells.len(), kept.names.len()), (40, side * side * 40, 2));
-        assert!(kept_of(&ground, (2, 1)).is_none());
+        assert!(kept_of(&ground, (2, 1), true).is_none());
     }
 
     #[test]

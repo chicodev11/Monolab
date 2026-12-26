@@ -205,7 +205,7 @@ impl Store {
             let mut out = Vec::new();
             for (spot, sign) in wanted {
                 let row = find.query_row(params![server, world, spot.0, spot.1, shelf.row], |row| {
-                    if row.get_ref(0)?.as_blob()? != &sign[..] {
+                    if !row.get_ref(0)?.as_blob()?.starts_with(sign) {
                         return Ok(None);
                     }
                     Ok(Some((*spot, row.get(1)?, row.get(2)?)))

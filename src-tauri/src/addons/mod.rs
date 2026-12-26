@@ -1,3 +1,4 @@
+mod answers;
 pub mod catalog;
 pub mod cfpack;
 pub mod commands;
@@ -554,23 +555,43 @@ pub fn scan(instance_path: &Path) -> Vec<InstalledAddon> {
     found
 }
 
+static VERSIONS: answers::Answers = answers::Answers::new();
+static PROJECTS: answers::Answers = answers::Answers::new();
+
+fn projects_of(client: &reqwest::blocking::Client, ids: &HashSet<&str>) -> Result<HashMap<String, serde_json::Value>, String> {
+    PROJECTS.ask(ids, &["id", "title", "description", "icon_url", "server_side", "client_side"], |missing| {
+        let list = serde_json::to_string(missing).map_err(|error| error.to_string())?;
+        let value: serde_json::Value = client
+            .get("https://api.modrinth.com/v2/projects")
+            .query(&[("ids", list)])
+            .send()
+            .map_err(|error| error.to_string())?
+            .error_for_status()
+            .map_err(|error| error.to_string())?
+            .json()
+            .map_err(|error| error.to_string())?;
+        Ok(value.as_array().into_iter().flatten().filter_map(|one| Some((one.get("id")?.as_str()?.to_string(), one.clone()))).collect())
+    })
+}
+
 pub fn identify(client: &reqwest::blocking::Client, addons: &mut [InstalledAddon]) -> Result<(), String> {
     let hashes = addons.iter().map(|addon| addon.sha512.clone()).collect::<Vec<_>>();
     if hashes.is_empty() {
         return Ok(());
     }
-    let value: serde_json::Value = client
-        .post("https://api.modrinth.com/v2/version_files")
-        .json(&serde_json::json!({ "hashes": hashes, "algorithm": "sha512" }))
-        .send()
-        .map_err(|error| format!("Modrinth lookup failed: {error}"))?
-        .error_for_status()
-        .map_err(|error| error.to_string())?
-        .json()
-        .map_err(|error| error.to_string())?;
-    let Some(map) = value.as_object() else {
-        return Ok(());
-    };
+    let wanted: HashSet<&str> = hashes.iter().map(String::as_str).collect();
+    let map = VERSIONS.ask(&wanted, &["project_id", "loaders", "game_versions", "version_number"], |missing| {
+        let value: serde_json::Value = client
+            .post("https://api.modrinth.com/v2/version_files")
+            .json(&serde_json::json!({ "hashes": missing, "algorithm": "sha512" }))
+            .send()
+            .map_err(|error| format!("Modrinth lookup failed: {error}"))?
+            .error_for_status()
+            .map_err(|error| error.to_string())?
+            .json()
+            .map_err(|error| error.to_string())?;
+        Ok(value.as_object().into_iter().flatten().map(|(hash, version)| (hash.clone(), version.clone())).collect())
+    })?;
     let project_ids = map.values().filter_map(|version| version.get("project_id").and_then(|id| id.as_str())).collect::<HashSet<_>>();
     let titles = fetch_projects(client, &project_ids).unwrap_or_default();
 
@@ -610,20 +631,8 @@ pub fn fetch_project_cards(client: &reqwest::blocking::Client, ids: &HashSet<&st
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let list = serde_json::to_string(&ids.iter().collect::<Vec<_>>()).map_err(|error| error.to_string())?;
-    let value: serde_json::Value = client
-        .get("https://api.modrinth.com/v2/projects")
-        .query(&[("ids", list)])
-        .send()
-        .map_err(|error| error.to_string())?
-        .error_for_status()
-        .map_err(|error| error.to_string())?
-        .json()
-        .map_err(|error| error.to_string())?;
-    Ok(value
-        .as_array()
-        .into_iter()
-        .flatten()
+    Ok(projects_of(client, ids)?
+        .values()
         .filter_map(|project| {
             let id = project.get("id")?.as_str()?.to_string();
             let title = project.get("title")?.as_str()?.to_string();
@@ -645,20 +654,8 @@ fn fetch_projects(client: &reqwest::blocking::Client, ids: &HashSet<&str>) -> Re
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let list = serde_json::to_string(&ids.iter().collect::<Vec<_>>()).map_err(|error| error.to_string())?;
-    let value: serde_json::Value = client
-        .get("https://api.modrinth.com/v2/projects")
-        .query(&[("ids", list)])
-        .send()
-        .map_err(|error| error.to_string())?
-        .error_for_status()
-        .map_err(|error| error.to_string())?
-        .json()
-        .map_err(|error| error.to_string())?;
-    Ok(value
-        .as_array()
-        .into_iter()
-        .flatten()
+    Ok(projects_of(client, ids)?
+        .values()
         .filter_map(|project| {
             Some((
                 project.get("id")?.as_str()?.to_string(),

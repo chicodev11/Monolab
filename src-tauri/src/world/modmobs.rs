@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Mutex;
 
@@ -40,7 +40,7 @@ const EXTRA: [&str; 21] = [
     "broken",
 ];
 
-#[derive(Clone, Debug, Default, serde::Serialize, specta::Type)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ModMob {
     pub shape: String,
@@ -529,7 +529,18 @@ pub fn mod_blocks(mods: &ModJars, blocks: &[String]) -> HashMap<String, ModBlock
     wanted.into_iter().filter_map(|(name, space, id)| Some((name.clone(), found(space, id)?))).collect()
 }
 
-pub fn mod_mobs(mods: &ModJars, kinds: &[String]) -> HashMap<String, ModMob> {
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Saved {
+    stamp: String,
+    found: HashMap<String, Option<ModMob>>,
+}
+
+fn saved_at(path: &Path, stamp: &str) -> Saved {
+    let read = std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok());
+    read.filter(|one| one.stamp == stamp).unwrap_or_else(|| Saved { stamp: stamp.to_string(), found: HashMap::new() })
+}
+
+pub fn mod_mobs(mods: &ModJars, kinds: &[String], shelf: Option<&Path>) -> HashMap<String, ModMob> {
     let mut out = HashMap::new();
     let mut wanted: Vec<(&String, &str, &str)> = Vec::new();
     {
@@ -545,6 +556,20 @@ pub fn mod_mobs(mods: &ModJars, kinds: &[String]) -> HashMap<String, ModMob> {
     if wanted.is_empty() {
         return out;
     }
+    let shelf = shelf.filter(|_| !mods.waiting);
+    let mut saved = shelf.map(|path| saved_at(path, &format!("{}|{}", env!("CARGO_PKG_VERSION"), mods.stamp)));
+    if let Some(saved) = &saved {
+        let mut kept = KEPT.locked();
+        wanted.retain(|(kind, _, _)| {
+            let Some(found) = saved.found.get(*kind) else { return true };
+            kept.push((format!("{}|{kind}", mods.stamp), found.clone()));
+            out.extend(found.clone().map(|one| ((*kind).clone(), one)));
+            false
+        });
+    }
+    if wanted.is_empty() {
+        return out;
+    }
     let spaces: HashSet<&str> = wanted.iter().map(|one| one.1).collect();
     let mut shelves = libraries(&mods.jars, &spaces);
     for (_, one) in &mut shelves {
@@ -554,16 +579,37 @@ pub fn mod_mobs(mods: &ModJars, kinds: &[String]) -> HashMap<String, ModMob> {
     for (kind, space, id) in wanted {
         let found = shelves.iter_mut().filter(|(mine, _)| mine.contains(space)).find_map(|(_, one)| one.mob(space, id));
         kept.push((format!("{}|{kind}", mods.stamp), found.clone()));
+        if let Some(saved) = &mut saved {
+            saved.found.insert(kind.clone(), found.clone());
+        }
         out.extend(found.map(|one| (kind.clone(), one)));
     }
     let extra = kept.len().saturating_sub(MOST_KEPT);
     kept.drain(..extra);
+    drop(kept);
+    if let Some((path, bytes)) = shelf.zip(saved.and_then(|one| serde_json::to_vec(&one).ok())) {
+        if let Err(error) = std::fs::write(path, bytes) {
+            eprintln!("[map] Could not keep the mod mobs: {error}");
+        }
+    }
     out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_what_it_read() {
+        let path = std::env::temp_dir().join(format!("monolab-mobs-{}.json", std::process::id()));
+        let mods = ModJars { jars: Vec::new(), stamp: "kept-test".into(), waiting: false };
+        let kinds = ["zoo:lion".to_string()];
+        assert!(mod_mobs(&mods, &kinds, Some(&path)).is_empty());
+        let stamp = format!("{}|kept-test", env!("CARGO_PKG_VERSION"));
+        assert_eq!(saved_at(&path, &stamp).found, HashMap::from([(kinds[0].clone(), None)]));
+        assert!(saved_at(&path, "other").found.is_empty());
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn swings_legs_in_step() {
@@ -584,7 +630,7 @@ mod tests {
             .collect();
         let kinds: Vec<String> = std::env::var("SE_KINDS").unwrap_or_default().split(',').map(str::to_string).collect();
         let started = std::time::Instant::now();
-        let found = mod_mobs(&ModJars { jars, stamp: "x".into(), waiting: false }, &kinds);
+        let found = mod_mobs(&ModJars { jars, stamp: "x".into(), waiting: false }, &kinds, None);
         println!("{} of {} in {:?}", found.len(), kinds.len(), started.elapsed());
         for kind in &kinds {
             match found.get(kind) {
