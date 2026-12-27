@@ -185,6 +185,7 @@ pub fn role_refusal(role: Role, command: &str, body: &Value, admin_only: bool) -
 pub fn serve(app: &AppHandle, peer: &relay_proto::DeviceId, grant: &Grant, command: &str, body: &Value) -> Result<Value, String> {
     let agent = crate::agent::team_agent::is_agent(body);
     let (body, chat) = crate::agent::team_agent::unmark(body);
+    let body = crate::monolink::hide::request(app, command, body);
     if !agent && command != "__events" && command != "__presence" {
         mark_seen(body.get("id").and_then(Value::as_str).unwrap_or_default(), &grant.handle);
     }
@@ -204,7 +205,7 @@ pub fn serve(app: &AppHandle, peer: &relay_proto::DeviceId, grant: &Grant, comma
     }
     let via = if agent { format!("team · {} · agent", grant.role.as_str()) } else { format!("team · {}", grant.role.as_str()) };
     crate::monolink::teamlog::record(app, &format!("@{}", grant.handle), &via, &peer.text(), command, &body, &result);
-    result
+    crate::monolink::hide::answer(command, result, || crate::monolink::hide::masks(app))
 }
 
 fn serve_one(

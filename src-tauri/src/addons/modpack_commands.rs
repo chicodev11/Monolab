@@ -268,16 +268,7 @@ pub(crate) fn download_modpack(app: AppHandle, project_id: String) -> Result<Str
                 Some((file.get("url")?.as_str()?.to_string(), file.get("filename")?.as_str()?.to_string()))
             })
             .ok_or("No downloadable file was found in this modpack.")?;
-        let dir = app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("uploads");
-        fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-        let safe: String = Path::new(&name)
-            .file_name()
-            .map(|one| one.to_string_lossy().to_string())
-            .unwrap_or_else(|| "modpack.mrpack".into())
-            .chars()
-            .filter(|one| !matches!(one, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
-            .collect();
-        let path = dir.join(format!("{}-{}", unix_now(), safe));
+        let path = stash_slot(&app, &name)?;
         download_file(&client, &url, &path)?;
         Ok(path.to_string_lossy().to_string())
     })
