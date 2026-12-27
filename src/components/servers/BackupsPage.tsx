@@ -13,6 +13,8 @@ import { useServices } from "../../lib/services";
 import { DropdownMenu, EmptyState, FilterTabs, List, ListGroup, ListRow, SearchField, Switch } from "../primitives";
 import { BACKUP_NAME_MAX, backupNameIssue } from "../../lib/backupName";
 import { Timeline } from "./Timeline";
+import { WaitingChanges, waitingName } from "./WaitingChanges";
+import type { WaitingAddon } from "../../app/shared";
 import { Icon } from "../ui/Icon";
 import { BackupRuleDialog, blankBackupRule, ruleWhat, ruleWhen } from "./BackupRuleDialog";
 
@@ -34,6 +36,7 @@ export function BackupsPage({
   adminOnly,
   onSchedule,
   onHistory,
+  onRestart,
   worldsDefault = false,
 }: {
   server: BackupServer;
@@ -42,6 +45,7 @@ export function BackupsPage({
   adminOnly?: string;
   onSchedule?: () => void;
   onHistory?: () => void;
+  onRestart?: () => void;
   worldsDefault?: boolean;
 }) {
   const [view, setView] = useState<"backups" | "timeline">("backups");
@@ -51,13 +55,31 @@ export function BackupsPage({
   const [picked, setPicked] = useState<string[]>([]);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupPick, setBackupPick] = useState<{ entries: { name: string; isDir: boolean }[]; picked: string[] } | null>(null);
+  const waits = !isOff(server.status) && !server.panelHost;
+  const [waiting, setWaiting] = useState<WaitingAddon[]>([]);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (server.panelHost) return;
+    let gone = false;
+    commands.listPendingAddons(server.id).then(
+      (list) => !gone && setWaiting(list.filter((one) => one.action === "restore")),
+      () => !gone && setWaiting([]),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [server.id, server.status, server.panelHost, asked]);
+  async function cancelWaiting(one: WaitingAddon) {
+    await call(() => commands.cancelPendingAddon(server.id, one.id), tr("Removed {0} from the queue.", [waitingName(one)]));
+    setAsked((at) => at + 1);
+  }
   useEffect(() => {
     let gone = false;
     commands.listBackups(server.id).then((list) => !gone && setBackupList(list), () => !gone && setBackupList([]));
     return () => {
       gone = true;
     };
-  }, [server.id]);
+  }, [server.id, waiting.length]);
   useEffect(
     () => onRetried((id) => id === server.id && void commands.listBackups(server.id).then(setBackupList, tellProblem)),
     [server.id],
@@ -183,7 +205,7 @@ export function BackupsPage({
         one.worldsOnly
           ? tr("Replaces only the worlds in this backup. Chunks made after it are deleted. The whole server is backed up first.")
           : tr("Replaces the server folder with this backup. The current state is backed up first, so you can restore it if you choose the wrong backup."),
-        tr("Restore"),
+        waits ? tr("Restore on the next start") : tr("Restore"),
       ))
     ) {
       return;
@@ -196,10 +218,11 @@ export function BackupsPage({
           await commands.listBackups(instance.id),
         );
       },
-      tr("Restored from the backup!"),
-      tr("Restoring the backup…"),
+      waits ? tr("The backup is restored when the server starts next.") : tr("Restored from the backup!"),
+      waits ? undefined : tr("Restoring the backup…"),
     );
     setBackupBusy(false);
+    setAsked((at) => at + 1);
   }
 
   async function deleteBackup(one: BackupFile) {
@@ -258,7 +281,7 @@ export function BackupsPage({
       !(await confirm(
         tr("Put back {0, plural, one {# item} other {# items}} from {1}?", [paths.length, date(one.createdAt)]),
         tr("Only the chosen files and folders are replaced. Their current versions are backed up first."),
-        tr("Restore"),
+        waits ? tr("Restore on the next start") : tr("Restore"),
       ))
     ) {
       return false;
@@ -271,10 +294,11 @@ export function BackupsPage({
         setBackupList(await commands.listBackups(instance.id));
         done = true;
       },
-      tr("Restored the chosen files!"),
-      tr("Restoring the chosen files…"),
+      waits ? tr("The chosen files are restored when the server starts next.") : tr("Restored the chosen files!"),
+      waits ? undefined : tr("Restoring the chosen files…"),
     );
     setBackupBusy(false);
+    setAsked((at) => at + 1);
     return done;
   }
 
@@ -285,7 +309,8 @@ export function BackupsPage({
           key={backupOpen.fileName}
           serverId={server.id}
           backup={backupOpen}
-          stopped={isOff(server.status) && !backupBusy}
+          busy={backupBusy}
+          waits={waits}
           onBack={() => onOpen(null)}
           onRestore={(paths) => restoreBackupPaths(backupOpen, paths)}
           refused={adminOnly}
@@ -349,6 +374,7 @@ export function BackupsPage({
         {view === "backups" && actions}
       </div>
       <div className="page-body">
+      <WaitingChanges waiting={waiting} onCancel={(one) => void cancelWaiting(one)} onRestart={server.status === "running" ? onRestart : undefined} />
       {view === "timeline" ? (
         <Timeline serverId={server.id} backups={backupList} onOpenBackup={(name) => onOpen(name)} onOpenHistory={onHistory} />
       ) : (() => {
@@ -480,10 +506,12 @@ export function BackupsPage({
                               )}
                               <button
                                 className="button secondary small"
-                                disabled={backupBusy || !isOff(server.status) || !!adminOnly}
+                                disabled={backupBusy || (!isOff(server.status) && !waits) || !!adminOnly}
                                 data-tip={
                                   adminOnly ??
-                                  (!isOff(server.status)
+                                  (waits
+                                    ? tr("Applies on the next start.")
+                                    : !isOff(server.status)
                                     ? tr("Stop the server first.")
                                     : tr("Overwrites the server folder with this snapshot."))
                                 }

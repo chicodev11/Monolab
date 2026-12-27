@@ -270,6 +270,83 @@ pub(crate) async fn list_backups(app: AppHandle, id: String) -> Result<Vec<backu
     Ok(off_runtime(|| backups::list(&vault)))
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RestoreAsk {
+    pub(crate) file_name: String,
+    #[serde(default)]
+    pub(crate) paths: Vec<String>,
+}
+
+impl RestoreAsk {
+    fn detail(&self) -> String {
+        if self.paths.is_empty() {
+            self.file_name.clone()
+        } else {
+            format!("{}: {}", self.file_name, self.paths.join(", "))
+        }
+    }
+}
+
+pub(crate) fn restore_here(app: &AppHandle, instance: &ServerInstance, ask: &RestoreAsk) -> Result<backups::BackupFile, String> {
+    let vault = backup_folder(app, instance)?;
+    let home = Path::new(&instance.path);
+    let (title, made) = if ask.paths.is_empty() {
+        ("Backup restore", off_runtime(|| backups::restore(home, &ask.file_name, &vault))?)
+    } else {
+        ("Restore files from backup", off_runtime(|| backups::restore_paths(home, &ask.file_name, &vault, &ask.paths))?)
+    };
+    record_audit(app, &instance.id, "Server", title, &ask.detail());
+    Ok(made)
+}
+
+pub(crate) async fn restore_there(app: &AppHandle, instance: &ServerInstance, ask: &RestoreAsk) -> Result<backups::BackupFile, String> {
+    let (host, home) = (&instance.remote_host, &instance.path);
+    if !ask.paths.is_empty() {
+        let safety = remote::restore_backup_paths(app, host, home, &ask.file_name, &ask.paths).await?;
+        record_audit(app, &instance.id, "Backup", "Restore files from backup (SSH)", &ask.detail());
+        return Ok(backups::BackupFile {
+            file_name: safety,
+            size_mib: 0.0,
+            created_at: unix_now(),
+            note: "Before partial rollback".into(),
+            worlds_only: false,
+            whole_mib: None,
+        });
+    }
+    let safety = remote::restore_backup(app, host, home, &ask.file_name).await?;
+    record_audit(app, &instance.id, "Backup", "Restore backup (SSH)", &ask.file_name);
+    let made = remote::backups(app, host, home).await.into_iter().find(|one| one.name == safety);
+    Ok(backups::BackupFile {
+        size_mib: made.as_ref().map(|one| one.size_bytes as f64 / 1_048_576.0).unwrap_or(0.0),
+        created_at: made.as_ref().map(|one| one.modified_at).unwrap_or(0),
+        file_name: safety,
+        note: "Before rollback".into(),
+        worlds_only: false,
+        whole_mib: None,
+    })
+}
+
+async fn wait_restore(app: &AppHandle, instance: &ServerInstance, ask: &RestoreAsk) -> Result<(), String> {
+    let made = if instance.remote_host.is_empty() {
+        let vault = backup_folder(app, instance)?;
+        off_runtime(|| backups::list(&vault)).into_iter().find(|one| one.file_name == ask.file_name).map(|one| one.created_at)
+    } else {
+        let kept = remote::backups(app, &instance.remote_host, &instance.path).await;
+        kept.into_iter().find(|one| one.name == ask.file_name).map(|one| one.modified_at)
+    };
+    let made = made.ok_or("That backup was not found.")?;
+    let entry = files::pending::Waiting {
+        action: files::pending::RESTORE.into(),
+        file_name: ask.detail(),
+        display_name: ask.file_name.clone(),
+        from_version: made.to_string(),
+        to_version: ask.paths.join(", "),
+        ..Default::default()
+    };
+    wait_with(app, &instance.id, entry, ask)
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) async fn restore_backup(
@@ -277,7 +354,8 @@ pub(crate) async fn restore_backup(
     state: State<'_, AppState>,
     id: String,
     file_name: String,
-) -> Result<backups::BackupFile, String> {
+) -> Result<Option<backups::BackupFile>, String> {
+    let ask = RestoreAsk { file_name: file_name.clone(), paths: Vec::new() };
     {
         let instance = instance_by_id(&app, &id)?;
         if !instance.panel_host.is_empty() {
@@ -307,37 +385,27 @@ pub(crate) async fn restore_backup(
             let made = made?;
             api.restore_backup(&target, &file_name).await?;
             record_audit(&app, &id, "Backup", "Restore backup (panel)", &file_name);
-            return Ok(backups::BackupFile {
+            return Ok(Some(backups::BackupFile {
                 size_mib: made.bytes / 1_048_576.0,
                 created_at: made.created_at,
                 file_name: made.uuid,
                 note: made.name,
                 worlds_only: false,
                 whole_mib: None,
-            });
+            }));
+        }
+        if serving(&state, &id) {
+            return wait_restore(&app, &instance, &ask).await.map(|()| None);
         }
         if !instance.remote_host.is_empty() {
             ensure_remote_stopped(&app, &state, &instance).await?;
-            let safety = remote::restore_backup(&app, &instance.remote_host, &instance.path, &file_name).await?;
-            record_audit(&app, &id, "Backup", "Restore backup (SSH)", &file_name);
-            let made = remote::backups(&app, &instance.remote_host, &instance.path).await.into_iter().find(|one| one.name == safety);
-            return Ok(backups::BackupFile {
-                size_mib: made.as_ref().map(|one| one.size_bytes as f64 / 1_048_576.0).unwrap_or(0.0),
-                created_at: made.as_ref().map(|one| one.modified_at).unwrap_or(0),
-                file_name: safety,
-                note: "Before rollback".into(),
-                worlds_only: false,
-                whole_mib: None,
-            });
+            return restore_there(&app, &instance, &ask).await.map(Some);
         }
     }
     let _hold = app::locks::hold_server(&id)?;
     ensure_stopped(&state, &id)?;
     let instance = instance_by_id(&app, &id)?;
-    let vault = backup_folder(&app, &instance)?;
-    let made = off_runtime(|| backups::restore(Path::new(&instance.path), &file_name, &vault))?;
-    record_audit(&app, &id, "Server", "Backup restore", &file_name);
-    Ok(made)
+    restore_here(&app, &instance, &ask).map(Some)
 }
 
 const PANEL_WHOLE: &str = "Panel backups can only be restored whole.";
@@ -382,32 +450,22 @@ pub(crate) async fn restore_backup_paths(
     id: String,
     file_name: String,
     paths: Vec<String>,
-) -> Result<backups::BackupFile, String> {
+) -> Result<Option<backups::BackupFile>, String> {
     let instance = instance_by_id(&app, &id)?;
     if !instance.panel_host.is_empty() {
         return Err(PANEL_WHOLE.into());
     }
-    let picks = backups::clean_picks(&paths)?;
-    let detail = format!("{file_name}: {}", picks.join(", "));
+    let ask = RestoreAsk { file_name, paths: backups::clean_picks(&paths)? };
+    if serving(&state, &id) {
+        return wait_restore(&app, &instance, &ask).await.map(|()| None);
+    }
     if !instance.remote_host.is_empty() {
         ensure_remote_stopped(&app, &state, &instance).await?;
-        let safety = remote::restore_backup_paths(&app, &instance.remote_host, &instance.path, &file_name, &picks).await?;
-        record_audit(&app, &id, "Backup", "Restore files from backup (SSH)", &detail);
-        return Ok(backups::BackupFile {
-            file_name: safety,
-            size_mib: 0.0,
-            created_at: unix_now(),
-            note: "Before partial rollback".into(),
-            worlds_only: false,
-            whole_mib: None,
-        });
+        return restore_there(&app, &instance, &ask).await.map(Some);
     }
     let _hold = app::locks::hold_server(&id)?;
     ensure_stopped(&state, &id)?;
-    let vault = backup_folder(&app, &instance)?;
-    let made = off_runtime(|| backups::restore_paths(Path::new(&instance.path), &file_name, &vault, &picks))?;
-    record_audit(&app, &id, "Server", "Restore files from backup", &detail);
-    Ok(made)
+    restore_here(&app, &instance, &ask).map(Some)
 }
 
 #[tauri::command(async)]

@@ -251,17 +251,49 @@ pub(crate) fn core_file_name(core: &str) -> &'static str {
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) async fn rollback_last_upgrade(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<UpgradeHistoryEntry, String> {
-    if let Some(instance) = remote_instance(&app, &id)? {
-        ensure_remote_stopped(&app, &state, &instance).await?;
-        return rollback_remote(&app, instance).await;
+pub(crate) async fn rollback_last_upgrade(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Option<UpgradeHistoryEntry>, String> {
+    let remote = remote_instance(&app, &id)?;
+    if serving(&state, &id) {
+        let last = list_upgrade_history(app.clone(), id.clone()).into_iter().next().ok_or("No upgrade to roll back.")?;
+        let instance = instance_by_id(&app, &id)?;
+        let named = |core: &str, version: &str, build: &str| {
+            if build.is_empty() {
+                format!("{core} {version}")
+            } else {
+                format!("{core} {version} · {build}")
+            }
+        };
+        let core = last.from_core.as_deref().unwrap_or(&instance.core);
+        let entry = files::pending::Waiting {
+            action: files::pending::ROLLBACK.into(),
+            file_name: files::pending::CORE.into(),
+            display_name: format!("{core} {}", last.from_version),
+            from_version: named(&instance.core, &instance.version, &instance.core_build),
+            to_version: named(core, &last.from_version, &last.from_build),
+            ..Default::default()
+        };
+        wait_with(&app, &id, entry, &last.previous_jar)?;
+        return Ok(None);
     }
-    ensure_stopped(&state, &id)?;
-    let entry = list_upgrade_history(app.clone(), id.clone()).into_iter().next().ok_or("No upgrade to roll back.")?;
-    let instance = instance_by_id(&app, &id)?;
+    if let Some(instance) = remote {
+        ensure_remote_stopped(&app, &state, &instance).await?;
+        return rollback_remote(&app, instance).await.map(Some);
+    }
+    let _hold = app::locks::hold_server(&id)?;
+    rollback_local(&app, &id).map(Some)
+}
+
+pub(crate) fn rollback_local(app: &AppHandle, id: &str) -> Result<UpgradeHistoryEntry, String> {
+    ensure_stopped(&app.state::<AppState>(), id)?;
+    let entry = list_upgrade_history(app.clone(), id.to_string()).into_iter().next().ok_or("No upgrade to roll back.")?;
+    let instance = instance_by_id(app, id)?;
     let root = Path::new(&instance.path).canonicalize().map(plain_path).map_err(|error| error.to_string())?;
     let previous = PathBuf::from(&entry.previous_jar).canonicalize().map(plain_path).map_err(|_| "The previous jar was not found.")?;
-    let stash = upgrade_dir(&app, &id)?;
+    let stash = upgrade_dir(app, id)?;
     let stash_real = stash.canonicalize().map(plain_path).unwrap_or(stash);
     if !previous.starts_with(&root) && !previous.starts_with(&stash_real) {
         return Err("The previous jar path is malformed.".into());
@@ -279,7 +311,7 @@ pub(crate) async fn rollback_last_upgrade(app: AppHandle, state: State<'_, AppSt
         return Err(format!("Could not restore the previous jar: {error}"));
     }
     let _store = lock_instance_store();
-    let mut instances = load_instances(&app)?;
+    let mut instances = load_instances(app)?;
     let saved = instances.iter_mut().find(|saved| saved.id == id).ok_or("Server not found.")?;
     saved.version = entry.from_version.clone();
     if let Some(core) = &entry.from_core {
@@ -287,8 +319,8 @@ pub(crate) async fn rollback_last_upgrade(app: AppHandle, state: State<'_, AppSt
     }
     saved.core_build = entry.from_build.clone();
     saved.server_jar = Some(current.to_string_lossy().to_string());
-    save_instances(&app, &instances)?;
-    forget_upgrade(&app, &entry);
-    record_audit(&app, &id, "Upgrade", "Upgrade rolled back", &format!("Rolled back to version {}", entry.from_version));
+    save_instances(app, &instances)?;
+    forget_upgrade(app, &entry);
+    record_audit(app, id, "Upgrade", "Upgrade rolled back", &format!("Rolled back to version {}", entry.from_version));
     Ok(entry)
 }

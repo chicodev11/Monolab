@@ -126,6 +126,7 @@ export function useUpgradeActions({ call, confirmAction, refresh, selected, setB
   }
   async function rollbackUpgrade() {
     if (!selected || !upgradeHistory.length) return;
+    const waits = !isOff(selected.status);
     if (
       !(await confirmAction(
         tr("Roll back the latest upgrade?"),
@@ -136,7 +137,9 @@ export function useUpgradeActions({ call, confirmAction, refresh, selected, setB
       return;
     const ok = await call(
       () => commands.rollbackLastUpgrade(selected.id),
-      tr("Backed up the current state and restored the previous jar."),
+      waits
+        ? tr("The previous core returns when the server starts next.")
+        : tr("Backed up the current state and restored the previous jar."),
     );
     if (ok) {
       setVersionOpen(false);

@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { onWeb, onMonolink } from "../lib/bridge";
 import { commands } from "../lib/ipc";
 import { tr, trBack } from "../lib/i18n";
+import { isOff } from "../lib/format";
 import { pickFiles } from "../lib/files/pickFile";
 import type { CatalogHit, CfPack, Instance, MrpackEntry } from "./shared";
 
@@ -111,6 +112,7 @@ export function useModpack({ selected, catalogQuery, lastSearchedRef, call, conf
   async function importCfPack() {
     if (!selected || !cfPack) return;
     const target = selected;
+    const waits = !isOff(target.status);
     const fetchMods = cfKeySet && !target.remoteHost && !target.panelHost && cfPack.mods.length > 0;
     if (
       !(await confirmAction(
@@ -125,13 +127,17 @@ export function useModpack({ selected, catalogQuery, lastSearchedRef, call, conf
     const ok = await call(
       () =>
         commands.importCfpack(target.id, mrpackPath.trim()),
-      fetchMods ? tr("Settings imported. Downloading the mods…") : tr("Settings imported! Use the list to download the mods manually."),
+      waits
+        ? fetchMods ? tr("Downloading the mods…") : tr("The modpack is added when the server starts next.")
+        : fetchMods ? tr("Settings imported. Downloading the mods…") : tr("Settings imported! Use the list to download the mods manually."),
     );
     if (ok && fetchMods) {
       try {
         const done = await commands.fetchCurseforgeMods(target.id, mrpackPath.trim());
         setNotice(
-          done.left
+          waits && !done.left
+            ? tr("The modpack is added when the server starts next.")
+            : done.left
             ? tr("Downloaded {0} mods. {1} must be downloaded by hand: see the list in the server folder.", [done.fetched, done.left])
             : tr("Downloaded all {0} mods. The modpack is ready to start.", [done.fetched]),
         );
@@ -175,7 +181,7 @@ export function useModpack({ selected, catalogQuery, lastSearchedRef, call, conf
             path: mrpackPath.trim(),
             includeClientOnly: includeClientOnlyMods,
           }),
-      tr("Modpack added!"),
+      isOff(selected.status) ? tr("Modpack added!") : tr("The modpack is added when the server starts next."),
     );
     if (ok) void refreshAddons();
   }

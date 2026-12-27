@@ -105,10 +105,14 @@ pub(crate) fn fetch_curseforge_mods(
     if !instance.remote_host.is_empty() || !instance.panel_host.is_empty() {
         return Err("Mods are downloaded for servers on this PC only. Use the download list for this one.".into());
     }
-    ensure_stopped(&state, &id)?;
+    let folder = if serving(&state, &id) {
+        waiting_pack(&app, &id).ok_or("The modpack is no longer waiting. Add it again.")?
+    } else {
+        PathBuf::from(&instance.path)
+    };
     let pack = addons::cfpack::read(Path::new(path.trim()))?;
     let files: Vec<u64> = pack.mods.iter().filter(|one| one.required).map(|one| one.file).collect();
-    let done = off_runtime(|| addons::curseforge::fetch_mods(&app, &files, Path::new(&instance.path)))?;
+    let done = off_runtime(|| addons::curseforge::fetch_mods(&app, &files, &folder))?;
     record_audit(
         &app,
         &id,
@@ -132,7 +136,12 @@ pub(crate) fn preview_cfpack(path: String) -> Result<addons::cfpack::Pack, Strin
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn import_cfpack(app: AppHandle, state: State<'_, AppState>, id: String, path: String) -> Result<CfImportResult, String> {
-    let Some(instance) = remote_instance(&app, &id)? else {
+    let remote = remote_instance(&app, &id)?;
+    if serving(&state, &id) {
+        let worker = app.clone();
+        return tauri::async_runtime::spawn_blocking(move || wait_cfpack(&worker, &id, &path)).await.map_err(|error| error.to_string())?;
+    }
+    let Some(instance) = remote else {
         only_local(&app, &id, "CurseForge modpack import")?;
         ensure_stopped(&state, &id)?;
         let worker = app.clone();
@@ -146,15 +155,7 @@ pub(crate) async fn import_cfpack(app: AppHandle, state: State<'_, AppState>, id
     let data = app.path().monolab_data_dir().map_err(|error| error.to_string())?;
     let staging = data.join("cfpack-remote").join(format!("{}-{}", instance.id, unix_now()));
     fs::create_dir_all(&staging).map_err(|error| error.to_string())?;
-    let staged = (|| -> Result<(usize, PathBuf), String> {
-        let overrides = addons::cfpack::extract_overrides(&pack_path, &staging)?;
-        let list = addons::cfpack::write_list(&pack, &staging)?;
-        let keep = data.join("cfpack-lists").join(&instance.id);
-        fs::create_dir_all(&keep).map_err(|error| error.to_string())?;
-        let kept = keep.join(list.file_name().unwrap_or_default());
-        fs::copy(&list, &kept).map_err(|error| error.to_string())?;
-        Ok((overrides, kept))
-    })();
+    let staged = stage_cfpack(&app, &instance.id, &pack_path, &pack, &staging);
     let result = match staged {
         Ok(done) => remote::make_backup(&app, &instance.remote_host, &instance.path, "Before modpack import", &[])
             .await
@@ -174,6 +175,52 @@ pub(crate) async fn import_cfpack(app: AppHandle, state: State<'_, AppState>, id
         &format!("{} {} · {overrides} config files · {} mods to download yourself", pack.name, pack.version, pack.mods.len()),
     );
     Ok(CfImportResult { overrides, left: pack.mods.len(), list_path: list.to_string_lossy().to_string() })
+}
+
+fn stage_cfpack(
+    app: &AppHandle,
+    id: &str,
+    pack_path: &Path,
+    pack: &addons::cfpack::Pack,
+    staging: &Path,
+) -> Result<(usize, PathBuf), String> {
+    let overrides = addons::cfpack::extract_overrides(pack_path, staging)?;
+    let list = addons::cfpack::write_list(pack, staging)?;
+    let keep = app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("cfpack-lists").join(id);
+    fs::create_dir_all(&keep).map_err(|error| error.to_string())?;
+    let kept = keep.join(list.file_name().unwrap_or_default());
+    fs::copy(&list, &kept).map_err(|error| error.to_string())?;
+    Ok((overrides, kept))
+}
+
+fn wait_cfpack(app: &AppHandle, id: &str, path: &str) -> Result<CfImportResult, String> {
+    let pack_path = PathBuf::from(path.trim()).canonicalize().map(plain_path).map_err(|_| "Modpack file not found.".to_string())?;
+    let pack = addons::cfpack::read(&pack_path)?;
+    let (name, bed) = pack_bed(app, id)?;
+    let staged = stage_cfpack(app, id, &pack_path, &pack, &bed)
+        .and_then(|done| wait_pack(app, id, format!("{} {}", pack.name, pack.version).trim(), name, true).map(|()| done));
+    match staged {
+        Ok((overrides, list)) => Ok(CfImportResult { overrides, left: pack.mods.len(), list_path: list.to_string_lossy().to_string() }),
+        Err(error) => {
+            let _ = fs::remove_dir_all(&bed);
+            Err(error)
+        }
+    }
+}
+
+fn wait_mrpack(app: &AppHandle, input: &MrpackImportInput) -> Result<usize, String> {
+    let instance = instance_by_id(app, &input.id)?;
+    let index = mrpack_index(Path::new(input.path.trim()))?;
+    let part = |key: &str| index.get(key).and_then(|value| value.as_str()).unwrap_or_default().trim().to_string();
+    let title = format!("{} {}", part("name"), part("versionId"));
+    let title = if title.trim().is_empty() { "Modpack" } else { title.trim() };
+    let (name, bed) = pack_bed(app, &input.id)?;
+    let staged =
+        stage_mrpack(app, &instance, input, &bed).and_then(|(mods, _)| wait_pack(app, &input.id, title, name, false).map(|()| mods));
+    if staged.is_err() {
+        let _ = fs::remove_dir_all(&bed);
+    }
+    staged
 }
 
 pub(crate) fn import_cfpack_local(app: AppHandle, id: String, path: String) -> Result<CfImportResult, String> {
@@ -365,7 +412,11 @@ pub(crate) fn import_mrpack_local(app: AppHandle, state: State<'_, AppState>, in
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) async fn import_mrpack(app: AppHandle, state: State<'_, AppState>, input: MrpackImportInput) -> Result<usize, String> {
-    let Some(instance) = remote_instance(&app, &input.id)? else {
+    let remote = remote_instance(&app, &input.id)?;
+    if serving(&state, &input.id) {
+        return wait_mrpack(&app, &input);
+    }
+    let Some(instance) = remote else {
         return import_mrpack_local(app, state, input);
     };
     ensure_remote_stopped(&app, &state, &instance).await?;

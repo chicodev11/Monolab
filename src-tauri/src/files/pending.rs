@@ -31,6 +31,9 @@ pub const REMOVE: &str = "remove";
 pub const TOGGLE: &str = "toggle";
 pub const WORLD: &str = "world";
 pub const CORE: &str = "core";
+pub const ROLLBACK: &str = "rollback";
+pub const RESTORE: &str = "restore";
+pub const PACK: &str = "pack";
 
 pub fn fresh_id() -> String {
     static COUNT: AtomicU64 = AtomicU64::new(0);
@@ -88,9 +91,11 @@ pub fn queue(resting: &Path, mut entry: Waiting, source: &Path) -> Result<(), St
 }
 
 fn drop_staged(resting: &Path, one: &Waiting) {
-    if !one.staged.is_empty() {
-        let _ = fs::remove_file(resting.join(&one.staged));
+    if one.staged.is_empty() {
+        return;
     }
+    let bed = resting.join(&one.staged);
+    let _ = if bed.is_dir() { fs::remove_dir_all(&bed) } else { fs::remove_file(&bed) };
 }
 
 fn without_same(resting: &Path, entry: &Waiting) -> Vec<Waiting> {
@@ -213,6 +218,30 @@ pub fn apply(resting: &Path, folder: &Path, keep: &Path, bin: &Path, now: u64) -
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn a_rollback_replaces_a_waiting_version_and_a_cancelled_pack_leaves_nothing() {
+        let (_, rest) = ground("rollback-pack");
+        let entry = |action: &str, file_name: &str| Waiting {
+            id: fresh_id(),
+            action: action.into(),
+            file_name: file_name.into(),
+            ..Default::default()
+        };
+        note(&rest, entry(CORE, CORE)).unwrap();
+        note(&rest, entry(ROLLBACK, CORE)).unwrap();
+        note(&rest, entry(RESTORE, "a.zip")).unwrap();
+        note(&rest, entry(RESTORE, "a.zip: world")).unwrap();
+        make(&rest.join("pack-1/mods/a.jar"), "a");
+        let pack = Waiting { staged: "pack-1".into(), ..entry(PACK, "pack/One") };
+        note(&rest, pack.clone()).unwrap();
+        assert!(take(&rest, CORE).is_empty());
+        assert_eq!(take(&rest, ROLLBACK).len(), 1);
+        assert_eq!(take(&rest, RESTORE).len(), 2);
+        cancel(&rest, &pack.id).unwrap();
+        assert!(list(&rest).is_empty());
+        assert!(!rest.join("pack-1").exists());
+    }
 
     fn ground(tag: &str) -> (PathBuf, PathBuf) {
         let path = std::env::temp_dir().join(format!("pending-{}-{tag}", std::process::id()));

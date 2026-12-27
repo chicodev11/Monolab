@@ -153,9 +153,8 @@ export function ModpackModal({ app }: { app: AppController }) {
                   <button
                     className="button primary"
                     disabled={
-                      !isOff(selected?.status) ||
                       mrpackEntries.some((entry) => entry.downloadCount === 0)
-                    } data-tip={(!isOff(selected?.status) || mrpackEntries.some((entry) => entry.downloadCount === 0)) ? (!isOff(selected?.status) ? tr("Stop the server first.") : mrpackEntries.some((entry) => entry.downloadCount === 0) ? tr("Some files have no download link yet.") : undefined) : undefined}
+                    } data-tip={mrpackEntries.some((entry) => entry.downloadCount === 0) ? tr("Some files have no download link yet.") : !isOff(selected?.status) ? tr("Applies on the next start.") : undefined}
                     onClick={() => void importMrpack()}
                   >
                     {tr("Add modpack")}</button>

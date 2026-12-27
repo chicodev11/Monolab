@@ -1,6 +1,7 @@
 import type { Instance, AddonUpdate } from "../shared";
 import type { Dispatch, SetStateAction, RefObject } from "react";
 import { commands } from "../../lib/ipc";
+import { waitingName } from "../../components/servers/WaitingChanges";
 import { neededBy } from "../../lib/addonNeeds";
 import { type AddonVersion } from "../../components/dialogs/VersionDialog";
 import { type UpdateRow, type UpdateChoice } from "../../components/dialogs/UpdateDialog";
@@ -54,7 +55,7 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
     const ok = await call(
       () =>
         commands.cancelPendingAddon(selected.id, entry.id),
-      tr("Removed {0} from the queue.", [entry.displayName]),
+      tr("Removed {0} from the queue.", [waitingName(entry)]),
     );
     if (ok) void loadWaiting();
   }

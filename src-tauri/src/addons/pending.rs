@@ -40,8 +40,18 @@ impl Drop for Applying {
     }
 }
 
-pub(crate) async fn apply_pending_remote(app: &AppHandle, instance: &ServerInstance) {
-    let Ok(resting) = pending_dir(app, &instance.id) else { return };
+pub(crate) async fn apply_pending_remote(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
+    let Ok(resting) = pending_dir(app, &instance.id) else { return Ok(()) };
+    for one in files::pending::take(&resting, files::pending::RESTORE) {
+        let done = match serde_json::from_str::<RestoreAsk>(&one.detail) {
+            Ok(ask) => restore_there(app, instance, &ask).await.map(|_| ()),
+            Err(error) => Err(error.to_string()),
+        };
+        tell_restore(app, &instance.id, &one, done)?;
+    }
+    for one in files::pending::take(&resting, files::pending::ROLLBACK) {
+        tell_core(app, &instance.id, &one, rollback_remote(app, instance.clone()).await.map(|_| ()));
+    }
     for one in files::pending::take(&resting, files::pending::CORE) {
         let done = match serde_json::from_str::<UpgradeInput>(&one.detail) {
             Ok(input) => upgrade_remote(app, instance.clone(), &input).await.map(|_| ()),
@@ -56,7 +66,17 @@ pub(crate) async fn apply_pending_remote(app: &AppHandle, instance: &ServerInsta
         };
         tell_world(app, &instance.id, &one, done);
     }
-    let Some(folder_name) = waiting_folder(instance) else { return };
+    for one in files::pending::take(&resting, files::pending::PACK) {
+        let staged = resting.join(&one.staged);
+        if one.detail == PACK_BACKUP {
+            let _ = remote::make_backup(app, &instance.remote_host, &instance.path, "Before modpack import", &[]).await;
+        }
+        let done = remote::upload_tree(app, &instance.remote_host, &instance.path, &staged).await.map(|_| ());
+        let _ = fs::remove_dir_all(&staged);
+        tell_pack(app, &instance.id, &one, done)?;
+    }
+    let current = instance_by_id(app, &instance.id)?;
+    let Some(folder_name) = waiting_folder(&current) else { return Ok(()) };
     let mut done = Vec::new();
     for one in files::pending::list(&resting) {
         if !one.action.is_empty() {
@@ -96,6 +116,7 @@ pub(crate) async fn apply_pending_remote(app: &AppHandle, instance: &ServerInsta
     if !done.is_empty() {
         let _ = announce(app, &instance.id, "Server", &format!("Applied {} pending update(s): {}", done.len(), done.join(", ")));
     }
+    Ok(())
 }
 
 fn waiting_folder(instance: &ServerInstance) -> Option<&'static str> {
@@ -127,6 +148,34 @@ fn tell_core(app: &AppHandle, id: &str, one: &files::pending::Waiting, done: Res
             tell_failed(app, id, &format!("Couldn't change the version, so the server starts as before: {error}"))
         }
     };
+}
+
+fn tell_restore(app: &AppHandle, id: &str, one: &files::pending::Waiting, done: Result<(), String>) -> Result<(), String> {
+    match done {
+        Ok(()) => announce(app, id, "Server", &format!("Restored the backup {}.", one.display_name)),
+        Err(error) => {
+            record_audit(app, id, "Backup", "Backup restore failed", &format!("{} · {error}", one.display_name));
+            stop_start(app, id, format!("Couldn't restore the backup, so the server didn't start: {error}"))
+        }
+    }
+}
+
+fn tell_pack(app: &AppHandle, id: &str, one: &files::pending::Waiting, done: Result<(), String>) -> Result<(), String> {
+    match done {
+        Ok(()) => {
+            record_audit(app, id, "Modpack", "Modpack import", &one.display_name);
+            announce(app, id, "Server", &format!("Added the modpack {}.", one.display_name))
+        }
+        Err(error) => {
+            record_audit(app, id, "Modpack", "Modpack import failed", &format!("{} · {error}", one.display_name));
+            stop_start(app, id, format!("Couldn't add the modpack, so the server didn't start: {error}"))
+        }
+    }
+}
+
+fn stop_start(app: &AppHandle, id: &str, message: String) -> Result<(), String> {
+    let _ = tell_failed(app, id, &message);
+    Err(message)
 }
 
 fn tell_world(app: &AppHandle, id: &str, one: &files::pending::Waiting, done: Result<(), String>) {
@@ -181,6 +230,37 @@ pub(crate) fn wait_with(app: &AppHandle, id: &str, entry: files::pending::Waitin
     files::pending::note(&pending_dir(app, id)?, entry)?;
     record_audit(app, id, "Server", "Waits for the next start", &title);
     Ok(())
+}
+
+pub(crate) const PACK_BACKUP: &str = "backup";
+
+pub(crate) fn pack_bed(app: &AppHandle, id: &str) -> Result<(String, PathBuf), String> {
+    let name = format!("pack-{}", files::pending::fresh_id());
+    let bed = pending_dir(app, id)?.join(&name);
+    fs::create_dir_all(&bed).map_err(|error| format!("Could not create the queue folder: {error}"))?;
+    Ok((name, bed))
+}
+
+pub(crate) fn wait_pack(app: &AppHandle, id: &str, title: &str, staged: String, backup: bool) -> Result<(), String> {
+    let entry = files::pending::Waiting {
+        id: files::pending::fresh_id(),
+        action: files::pending::PACK.into(),
+        file_name: format!("pack/{title}"),
+        display_name: title.into(),
+        staged,
+        queued_at: unix_now(),
+        detail: if backup { PACK_BACKUP.into() } else { String::new() },
+        ..Default::default()
+    };
+    files::pending::note(&pending_dir(app, id)?, entry)?;
+    record_audit(app, id, "Server", "Waits for the next start", title);
+    Ok(())
+}
+
+pub(crate) fn waiting_pack(app: &AppHandle, id: &str) -> Option<PathBuf> {
+    let resting = pending_dir(app, id).ok()?;
+    let one = files::pending::list(&resting).into_iter().rev().find(|one| one.action == files::pending::PACK)?;
+    Some(resting.join(one.staged)).filter(|bed| bed.is_dir())
 }
 
 pub(crate) fn queue_file(
@@ -256,20 +336,56 @@ pub(crate) fn bring_sqlite(app: &AppHandle, instance: &ServerInstance) -> Result
     fs::copy(&source, &into).map(|_| ()).map_err(|error| error.to_string())
 }
 
-pub(crate) fn apply_pending_addons(app: &AppHandle, instance: &ServerInstance) {
-    let _applying = Applying::begin(app, &instance.id);
-    let changed = apply_core_and_world(app, instance);
-    let instance = changed.as_ref().unwrap_or(instance);
+pub(crate) fn apply_pending_addons(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
+    let applying = Applying::begin(app, &instance.id);
+    if applying.is_some() {
+        apply_restores(app, instance)?;
+        apply_core_and_world(app, instance);
+        apply_packs(app, instance)?;
+    }
+    let changed = instance_by_id(app, &instance.id)?;
+    let instance = &changed;
     apply_waiting(app, instance);
     if let Err(error) = bring_sqlite(app, instance) {
         let _ = announce(app, &instance.id, "Server", &format!("The block log can't start: {error}"));
     }
+    Ok(())
 }
 
-fn apply_core_and_world(app: &AppHandle, instance: &ServerInstance) -> Option<ServerInstance> {
-    let resting = pending_dir(app, &instance.id).ok()?;
-    let cores = files::pending::take(&resting, files::pending::CORE);
-    for one in &cores {
+fn apply_restores(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
+    for one in files::pending::take(&pending_dir(app, &instance.id)?, files::pending::RESTORE) {
+        let done = serde_json::from_str::<RestoreAsk>(&one.detail)
+            .map_err(|error| error.to_string())
+            .and_then(|ask| restore_here(app, instance, &ask).map(|_| ()));
+        tell_restore(app, &instance.id, &one, done)?;
+    }
+    Ok(())
+}
+
+fn apply_packs(app: &AppHandle, instance: &ServerInstance) -> Result<(), String> {
+    let resting = pending_dir(app, &instance.id)?;
+    for one in files::pending::take(&resting, files::pending::PACK) {
+        let staged = resting.join(&one.staged);
+        let done = off_runtime(|| {
+            if one.detail == PACK_BACKUP {
+                if let Ok(vault) = backup_folder(app, instance) {
+                    let _ = backups::create(Path::new(&instance.path), "Before modpack import", &vault, false);
+                }
+            }
+            copy_tree_counting(&staged, Path::new(&instance.path), &|| {}).map(|_| ())
+        });
+        let _ = fs::remove_dir_all(&staged);
+        tell_pack(app, &instance.id, &one, done)?;
+    }
+    Ok(())
+}
+
+fn apply_core_and_world(app: &AppHandle, instance: &ServerInstance) {
+    let Ok(resting) = pending_dir(app, &instance.id) else { return };
+    for one in files::pending::take(&resting, files::pending::ROLLBACK) {
+        tell_core(app, &instance.id, &one, rollback_local(app, &instance.id).map(|_| ()));
+    }
+    for one in &files::pending::take(&resting, files::pending::CORE) {
         let done = serde_json::from_str::<UpgradeInput>(&one.detail)
             .map_err(|error| error.to_string())
             .and_then(|input| off_runtime(|| upgrade_local(app, &input)).map(|_| ()));
@@ -280,11 +396,6 @@ fn apply_core_and_world(app: &AppHandle, instance: &ServerInstance) -> Option<Se
             .map_err(|error| error.to_string())
             .and_then(|input| write_world(app, &input));
         tell_world(app, &instance.id, &one, done);
-    }
-    if cores.is_empty() {
-        None
-    } else {
-        instance_by_id(app, &instance.id).ok()
     }
 }
 

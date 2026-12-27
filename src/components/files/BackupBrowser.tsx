@@ -81,14 +81,16 @@ function Diff({ serverId, backup, entry }: { serverId: string; backup: string; e
 export function BackupBrowser({
   serverId,
   backup,
-  stopped,
+  busy,
+  waits,
   onBack,
   onRestore,
   refused,
 }: {
   serverId: string;
   backup: BackupFile;
-  stopped: boolean;
+  busy: boolean;
+  waits: boolean;
   onBack: () => void;
   onRestore: (paths: string[]) => Promise<boolean>;
   refused?: string;
@@ -286,8 +288,8 @@ export function BackupBrowser({
             )}
             <button
               className="button primary small"
-              disabled={!picked.size || !stopped || !!refused}
-              data-tip={refused ?? (!stopped ? tr("Stop the server first.") : undefined)}
+              disabled={!picked.size || busy || !!refused}
+              data-tip={refused ?? (busy ? tr("Wait until it finishes.") : waits ? tr("Applies on the next start.") : undefined)}
               onClick={() =>
                 void onRestore([...picked]).then((done) => {
                   if (!done) return;

@@ -44,7 +44,7 @@ pub(crate) async fn start_remote(app: &AppHandle, state: &AppState, instance: &S
     }
     let waiting = pending_dir(app, &id).is_ok_and(|resting| !files::pending::list(&resting).is_empty());
     let line = if waiting {
-        apply_pending_remote(app, instance).await;
+        apply_pending_remote(app, instance).await?;
         remote_line(app, &instance_by_id(app, &id)?, &script_line).await?
     } else {
         line

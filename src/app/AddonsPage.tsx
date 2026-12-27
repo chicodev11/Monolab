@@ -780,7 +780,7 @@ export function AddonsPage({ app }: { app: AppController }) {
         </div>
       )}
       {!toolLoading && tool === "backups" && (
-        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} onHistory={() => void loadTool("rewind")} worldsDefault={!!app.settings.backupWorldsOnly} />
+        <BackupsPage key={selected.id} server={selected} open={backupOpen} onOpen={setBackupOpen} adminOnly={adminOnly} onSchedule={onWeb ? undefined : () => setModal("tasks")} onHistory={() => void loadTool("rewind")} onRestart={() => void app.restartInstance(selected)} worldsDefault={!!app.settings.backupWorldsOnly} />
       )}
       {!toolLoading && PANEL_VIEWS.includes(tool) && selected?.panelHost && (
         <Suspense fallback={null}>
@@ -1062,7 +1062,7 @@ export function AddonsPage({ app }: { app: AppController }) {
               <p className="upgrade-rollback">
                 <button
                   className="button ghost small"
-                  disabled={upgradeBusy || !isOff(selected.status) || !serverAdmin}
+                  disabled={upgradeBusy || (!isOff(selected.status) && !!selected.panelHost) || !serverAdmin}
                   data-tip={adminOnly ?? `${upgradeHistory[0].toVersion} → ${upgradeHistory[0].fromVersion} · ${date(upgradeHistory[0].createdAt)}`}
                   onClick={() => void rollbackUpgrade()}
                 >
