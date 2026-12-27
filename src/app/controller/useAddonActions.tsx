@@ -123,7 +123,7 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
         isOff(selected.status)
           ? tr("Downloads the new file and verifies its SHA‑512 hash before removing the old file. The old file is kept so you can roll back.")
           : tr("The server is running, so this can't be changed yet. The new file will be downloaded now and applied on the next start. The current version keeps running until then."),
-        isOff(selected.status) ? tr("Apply update") : tr("Download and queue"),
+        tr("Update"),
       ))
     )
       return;

@@ -97,8 +97,8 @@ export function MatchDialog({ server, onClose, onDone }: { server: InstanceView;
 
   return createPortal(
     <div className="modal-backdrop roomy" onMouseDown={(event) => event.target === event.currentTarget && !busy && onClose()}>
-      <div className="add-modal match-dialog" role="dialog" aria-modal="true" aria-label={tr("Match with an instance")}>
-        <h2>{tr("Match with an instance")}</h2>
+      <div className="add-modal match-dialog" role="dialog" aria-modal="true" aria-label={tr("Match mods with the Modrinth App")}>
+        <h2>{tr("Match mods with the Modrinth App")}</h2>
         <button type="button" className="close" aria-label={tr("Close")} disabled={busy} onClick={onClose}>
           <Icon name="close" />
         </button>

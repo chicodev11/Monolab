@@ -43,7 +43,7 @@ function App() {
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   if (app.webReady === false) return <WebLogin onDone={() => void app.askWhoAmI()} />;
   if (app.webReady === null) return null;
-  const { agentBeside, agentPane, confirmAction, creating, goBack, goForward, homeView, instances, leaveMonolink, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, settings, split, toggleAgentBeside, underModal, updateSettings, webAdmin } = app;
+  const { agentBeside, agentPane, confirmAction, creating, goBack, goForward, homeView, instances, leaveMonolink, modal, monolinkRoute, nativePane, navState, page, paneHead, paneTitle, selected, services, setError, setModal, setNotice, setPaletteOpen, setTaskDraft, split, toggleAgentBeside, underModal, webAdmin } = app;
   return (
     <ServicesContext.Provider value={services}>
     <main className="app-frame">
@@ -77,25 +77,6 @@ function App() {
       />
       <TopBars>
       {!onWeb && !onMonolink && <ServiceBar appVersion={app.appVersion} />}
-      {!onWeb && !onMonolink && !settings.statsNoticeSeen && (
-        <div className="monolink-bar stats-banner" role="status">
-          <Icon name="info" />
-          <span>{tr("Monolab sends anonymous usage counts (version, OS and which tabs are opened) to mnlab.cc. You can turn this off in Settings.")}</span>
-          <button
-            type="button"
-            className="button secondary small"
-            onClick={() => {
-              void updateSettings({ statsNoticeSeen: true });
-              setModal("settings");
-            }}
-          >
-            {tr("Open app settings")}
-          </button>
-          <button type="button" className="button ghost small" onClick={() => void updateSettings({ statsNoticeSeen: true })}>
-            {tr("Got it")}
-          </button>
-        </div>
-      )}
       {onMonolink && (
         <div className="monolink-bar">
           <Icon name="users" />

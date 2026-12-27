@@ -413,7 +413,7 @@ export function ClientDetail({
           ) : rows.length === 0 ? (
             <p className="muted">{tr("Nothing matches.")}</p>
           ) : (
-            <List className="addon-list" variant="plain" columns="minmax(150px, 240px)" actionsWidth="184px">
+            <List className="addon-list" columns="minmax(150px, 240px)" actionsWidth="184px">
               <ListHeader
                 className="addon-head"
                 leading={

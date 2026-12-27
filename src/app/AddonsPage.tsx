@@ -13,7 +13,9 @@ import { Icon } from "../components/ui/Icon";
 import { Dropdown } from "../components/ui/Dropdown";
 import type { PanelView } from "../components/remote/PanelServerTools";
 import { addonKind, versionLabel } from "../lib/kinds";
-import { editorsOf, personLabel, EditingChip } from "../components/servers/EditingChip";
+import { editorsOf, EditingChip } from "../components/servers/EditingChip";
+import { FacePile } from "../components/team/PersonFace";
+import { personName } from "../lib/files/people";
 import { ProposalsPanel } from "../components/servers/ProposalsPanel";
 import { VersionDialog } from "../components/dialogs/VersionDialog";
 import { BringDialog } from "../components/dialogs/BringDialog";
@@ -21,7 +23,7 @@ import { MatchDialog } from "../components/dialogs/MatchDialog";
 import { DiskDialog } from "../components/dialogs/DiskDialog";
 import { UpdateDialog } from "../components/dialogs/UpdateDialog";
 import { tr, trBack } from "../lib/i18n";
-import { EmptyState, List, ListRow, FilterTabs, DropdownMenu, SearchField, Banner } from "../components/primitives";
+import { EmptyState, List, ListRow, FilterTabs, DropdownMenu, SearchField, Banner, ListHeader } from "../components/primitives";
 import { consoleTokens } from "../lib/console/consoleTokens";
 import { ConsoleLevels, ConsoleOutput } from "../components/console/ConsoleOutput";
 import { LogNarrowMenu } from "../components/console/LogNarrowMenu";
@@ -340,7 +342,7 @@ export function AddonsPage({ app }: { app: AppController }) {
         />
       )}
       {!toolLoading && tool === "files" && (() => {
-        const locked = false;
+        const locked = onMonolink && teamRole === "viewer";
         const query = fileQuery.trim().toLowerCase();
         const treeSort = (list: readonly BrowseEntry[]) =>
           [...list].sort((left, right) => Number(right.isDir) - Number(left.isDir) || left.name.localeCompare(right.name));
@@ -394,7 +396,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                 {(() => {
                   const editors = editorsOf(openFiles, entry.path, entry.isDir);
                   if (!editors.length) return null;
-                  const names = editors.map(personLabel).join(", ");
+                  const names = editors.map((one) => personName(selected.id, one)).join(", ");
                   return (
                     <span
                       className={`ft-editing${entry.isDir ? " inside" : ""}`}
@@ -402,8 +404,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                       aria-label={entry.isDir ? tr("Editing in this folder: {0}", [names]) : tr("Editing: {0}", [names])}
                       data-tip={entry.isDir ? tr("Editing in this folder: {0}", [names]) : tr("Editing: {0}", [names])}
                     >
-                      <Icon name="pencil" />
-                      {editors.length > 1 && <small>{editors.length}</small>}
+                      <FacePile serverId={selected.id} people={editors} />
                     </span>
                   );
                 })()}
@@ -469,7 +470,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                 <SearchField className="ft-search" value={fileQuery} onChange={setFileQuery} placeholder={tr("Find a file")} />
                 <DropdownMenu
                   trigger={
-                    <button className="icon-button ft-new" disabled={locked} aria-label={tr("Create new")} data-tip={locked ? tr("Files can't be changed while the server is busy.") : tr("Create new")}>
+                    <button className="icon-button ft-new" disabled={locked} aria-label={tr("Create new")} data-tip={locked ? tr("Viewers can look at files but not change them.") : tr("Create new")}>
                       <Icon name="plus" />
                     </button>
                   }
@@ -675,7 +676,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                       }}
                       onCursor={setEditorCursor}
                       glyphs={glyphLooks}
-                live={!locked && !fileView && liveSupported && selected ? { serverId: selected.id, path: activeFile } : null}
+                live={!fileView && liveSupported && selected ? { serverId: selected.id, path: activeFile, role: teamRole } : null}
                       onLiveSaved={(text) => {
                         if (!selected || editorNow.current.path !== activeFile) return;
                         setFileSaved(text);
@@ -1136,7 +1137,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                 onClick={() => openUpdatePlan()}
               >
                 <Icon name="import" />
-                {isOff(selected.status) || selected.remoteHost ? tr("Update all") : tr("Download and queue")}
+                {tr("Update")}
               </button>
             )}
           </div>
@@ -1151,33 +1152,24 @@ export function AddonsPage({ app }: { app: AppController }) {
                 ...(canBrowse ? [{ label: isNative(selected.core) ? tr("Pumpkin Market") : tr("Search and install"), icon: "search", onSelect: () => void openBrowse() }] : []),
                 { label: tr("From a file on this PC"), icon: "import", onSelect: fromFile },
                 ...(canCopy ? [{ label: tr("Copy from another server"), icon: "copy", onSelect: () => setCompareOpen("addons") }] : []),
+                ...(kind && kind !== "plugin" && !isNative(selected.core)
+                  ? [
+                      {
+                        label: tr("Modpack"),
+                        icon: "archive",
+                        onSelect: () => {
+                          setMrpackEntries([]);
+                          setModal("mrpack");
+                        },
+                      },
+                    ]
+                  : []),
+                ...(!onWeb && !selected.remoteHost && !selected.panelHost && ["Fabric", "NeoForge", "Forge"].includes(selected.core)
+                  ? [{ label: tr("Match mods with the Modrinth App"), icon: "package", onSelect: () => setMatching(true) }]
+                  : []),
               ];
               return (
                 <>
-                  {!isNative(selected.core) && kind !== "plugin" && (
-                    <button
-                      className="button ghost small"
-                      disabled={!kind}
-                      data-tip={kind ? tr("Unpack a Modrinth modpack (.mrpack) or bundle the installed mods.") : tr("This core doesn't use mods.")}
-                      onClick={() => {
-                        setMrpackEntries([]);
-                        setModal("mrpack");
-                      }}
-                    >
-                      <Icon name="archive" />
-                      {tr("Modpack")}
-                    </button>
-                  )}
-                  {!onWeb && !selected.remoteHost && !selected.panelHost && ["Fabric", "NeoForge", "Forge"].includes(selected.core) && (
-                    <button
-                      className="button ghost small"
-                      data-tip={tr("Compare the mods with an instance in the Modrinth App and make them the same.")}
-                      onClick={() => setMatching(true)}
-                    >
-                      <Icon name="package" />
-                      {tr("Match with an instance")}
-                    </button>
-                  )}
                   <span className="wb-split">
                     <button className="button secondary wb-pill" onClick={() => (canBrowse ? void openBrowse() : fromFile())}>
                       <Icon name="plus" />
@@ -1210,17 +1202,6 @@ export function AddonsPage({ app }: { app: AppController }) {
 
           {tabAddons.length > 0 && (
             <div className="addon-filter-row">
-            <label className="addon-pick addon-all">
-              <input
-                type="checkbox"
-                checked={shownAddons.length > 0 && shownAddons.every((one) => pickedAddons.includes(one.fileName))}
-                onChange={(event) => setPickedAddons(event.target.checked ? shownAddons.map((one) => one.fileName) : [])}
-              />
-              <span>
-                <Icon name="check" />
-              </span>
-              {tr("Select all visible")}
-            </label>
             <div className="filter-chips" role="group" aria-label={tr("Filter")}>
               {[
                 { id: "all", label: tr("All"), count: tabAddons.length },
@@ -1396,14 +1377,13 @@ export function AddonsPage({ app }: { app: AppController }) {
           {tabAddons.length ? (
             <List
               className="addon-list"
-              variant="plain"
-              columns="minmax(100px, 180px)"
+              columns="minmax(150px, 320px)"
               actionsWidth="190px"
               label={addonTab === "plugin" ? tr("Plugins") : tr("Mods")}
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 const target = event.target as HTMLElement;
-                if (target.closest("button:not(.list-main), a, .switch, .addon-ver")) return;
+                if (target.closest("button:not(.list-main), a, .switch, .addon-ver, .addon-head")) return;
                 const index = Number(target.closest<HTMLElement>("[data-addon-index]")?.dataset.addonIndex);
                 const names = laidAddons.map((one) => one.fileName);
                 if (!Number.isFinite(index) || !names[index]) return;
@@ -1452,6 +1432,27 @@ export function AddonsPage({ app }: { app: AppController }) {
                 event.stopPropagation();
               }}
             >
+              <ListHeader
+                className="addon-head"
+                leading={
+                  <>
+                    <label className="addon-pick" data-tip={tr("Select all visible")}>
+                      <input
+                        type="checkbox"
+                        checked={shownAddons.length > 0 && shownAddons.every((one) => pickedAddons.includes(one.fileName))}
+                        onChange={(event) => setPickedAddons(event.target.checked ? shownAddons.map((one) => one.fileName) : [])}
+                      />
+                      <span>
+                        <Icon name="check" />
+                      </span>
+                    </label>
+                    <span className="addon-icon-space" />
+                  </>
+                }
+                title={tr("Project")}
+                meta={tr("Version")}
+                actions={<span className="addon-head-tasks">{tr("Actions")}</span>}
+              />
               {boxes.map((box) => (
                 <Fragment key={box}>
                   {boxed && (

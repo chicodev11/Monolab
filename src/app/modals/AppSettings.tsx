@@ -250,7 +250,7 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                           type="checkbox"
                           aria-label={tr("Send anonymous usage counts")}
                           checked={settings.anonymousStats !== false}
-                          onChange={(event) => void updateSettings({ anonymousStats: event.target.checked, statsNoticeSeen: true })}
+                          onChange={(event) => void updateSettings({ anonymousStats: event.target.checked })}
                         />
                         <span />
                       </label>
