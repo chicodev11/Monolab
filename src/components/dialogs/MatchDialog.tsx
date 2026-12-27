@@ -80,7 +80,7 @@ export function MatchDialog({ server, onClose, onDone }: { server: InstanceView;
     try {
       await commands.matchWithLauncher({ id: server.id, instance: chosen, toServer: target === "server", ...picksOf(groups, picked) });
       linkInstance(server.id, chosen);
-      onDone(target === "server" ? tr("{0} now has the instance's mods.", [server.name]) : tr("{0} now has the server's mods.", [instance?.name ?? ""]));
+      onDone(running ? tr("The mods match when {0} starts next.", [server.name]) : target === "server" ? tr("{0} now has the instance's mods.", [server.name]) : tr("{0} now has the server's mods.", [instance?.name ?? ""]));
     } catch (cause) {
       setTrouble(trBack(String(cause)));
       setBusy(false);
@@ -88,7 +88,7 @@ export function MatchDialog({ server, onClose, onDone }: { server: InstanceView;
   }
 
   const running = target === "server" && !isOff(server.status);
-  const why = busy ? tr("Wait until it finishes.") : running ? tr("Stop the server first.") : !picked.size ? tr("Pick at least one first.") : undefined;
+  const why = busy ? tr("Wait until it finishes.") : !picked.size ? tr("Pick at least one first.") : undefined;
   const lists = [
     { key: "change", title: tr("Different version"), rows: groups.change },
     { key: "add", title: tr("Add"), rows: groups.add },
@@ -149,7 +149,7 @@ export function MatchDialog({ server, onClose, onDone }: { server: InstanceView;
         </div>
         {!!view?.rows.length && (
           <div className="match-foot">
-            <span>{target === "server" ? tr("Replaced files go to the server's trash.") : tr("Close the game first. Replaced files are kept in Monolab's data folder.")}</span>
+            <span>{running ? tr("The server is on, so this applies on the next start.") : target === "server" ? tr("Replaced files go to the server's trash.") : tr("Close the game first. Replaced files are kept in Monolab's data folder.")}</span>
             <button type="button" className="button primary" disabled={!!why} data-tip={why} onClick={() => void match()}>
               {busy ? tr("Matching…") : tr("Match")}
             </button>

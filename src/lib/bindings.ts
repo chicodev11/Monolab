@@ -846,6 +846,8 @@ export type AddonRollbackEntry = {
 	fileName: string,
 	storedName: string,
 	createdAt: number,
+	version: string,
+	replaces: string,
 };
 
 export type AddonStatus = {

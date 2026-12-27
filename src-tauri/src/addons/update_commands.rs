@@ -210,31 +210,65 @@ pub(crate) fn cancel_pending_addon(app: AppHandle, id: String, entry_id: String)
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn list_addon_rollbacks(app: AppHandle, id: String) -> Result<Vec<AddonRollbackEntry>, String> {
-    let _ = instance_by_id(&app, &id)?;
+    let instance = instance_by_id(&app, &id)?;
+    if !instance.remote_host.is_empty() || !instance.panel_host.is_empty() {
+        return Ok(Vec::new());
+    }
     let keep = addon_restore_dir(&app, &id)?;
-    let mut entries = fs::read_dir(keep)
+    let mut kept = fs::read_dir(&keep)
         .map_err(|error| error.to_string())?
         .flatten()
         .filter_map(|entry| {
             let stored_name = entry.file_name().to_string_lossy().to_string();
             let (stamp, original) = stored_name.split_once('-')?;
-            Some(AddonRollbackEntry {
-                file_name: original.to_string(),
-                stored_name: stored_name.clone(),
-                created_at: stamp.parse().unwrap_or(0),
-            })
+            Some((stamp.parse().unwrap_or(0), original.to_string(), stored_name.clone()))
         })
-        .collect::<Vec<_>>();
-    entries.sort_by_key(|entry| std::cmp::Reverse(entry.created_at));
-    entries.truncate(40);
-    Ok(entries)
+        .collect::<Vec<(u64, String, String)>>();
+    kept.sort_by_key(|(created_at, _, _)| std::cmp::Reverse(*created_at));
+    kept.truncate(40);
+    if kept.is_empty() {
+        return Ok(Vec::new());
+    }
+    let installed = addons::scan(Path::new(&instance.path));
+    Ok(in_parallel(kept, |(created_at, file_name, stored_name)| {
+        let path = keep.join(&stored_name);
+        let (mod_id, _, version) = addons::jar_identity(&path);
+        let now = now_installed(&installed, &mod_id, &file_name);
+        let same = now.is_some_and(|one| addons::sha512_of(&path).is_ok_and(|sum| sum == one.sha512));
+        let replaces = now.filter(|_| !same).map(|one| one.file_name.clone()).unwrap_or_default();
+        AddonRollbackEntry { file_name, stored_name, created_at, version, replaces }
+    }))
+}
+
+fn plain(name: &str) -> &str {
+    name.trim_end_matches(".disabled")
+}
+
+fn now_installed<'a>(installed: &'a [addons::InstalledAddon], mod_id: &str, file_name: &str) -> Option<&'a addons::InstalledAddon> {
+    installed
+        .iter()
+        .find(|one| !mod_id.is_empty() && one.mod_id == mod_id)
+        .or_else(|| installed.iter().find(|one| plain(&one.file_name) == plain(file_name)))
+}
+
+fn put_back(folder: &Path, keep: &Path, source: &Path, current: Option<&str>, name: &str, stamp: u64) -> Result<(), String> {
+    let kept = current.map(|file| (folder.join(file), keep.join(format!("{stamp}-{file}"))));
+    if let Some((now, kept)) = &kept {
+        move_file(now, kept).map_err(|error| format!("Could not keep the current file: {error}"))?;
+    }
+    if let Err(error) = move_file(source, &folder.join(name)) {
+        if let Some((now, kept)) = &kept {
+            let _ = move_file(kept, now);
+        }
+        return Err(format!("Could not restore the previous file: {error}"));
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn rollback_addon_update(app: AppHandle, state: State<'_, AppState>, id: String, stored_name: String) -> Result<String, String> {
     only_local(&app, &id, "Revert to previous version")?;
-    ensure_stopped(&state, &id)?;
     let instance = instance_by_id(&app, &id)?;
     let (folder_name, _) = instance_loader(&instance)?;
     let keep = addon_restore_dir(&app, &id)?;
@@ -248,9 +282,30 @@ pub(crate) fn rollback_addon_update(app: AppHandle, state: State<'_, AppState>, 
     let original = stored_name.split_once('-').map(|(_, rest)| rest.to_string()).unwrap_or_else(|| stored_name.clone());
     let folder = Path::new(&instance.path).join(folder_name);
     fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-    move_file(&source, &folder.join(&original)).map_err(|error| format!("Could not restore the previous file: {error}"))?;
-    record_audit(&app, &id, "Mod", "Update rolled back", &original);
-    Ok(original)
+    let installed = addons::scan(Path::new(&instance.path));
+    let (mod_id, _, _) = addons::jar_identity(&source);
+    let current = now_installed(&installed, &mod_id, &original).filter(|one| folder.join(&one.file_name).is_file());
+    let off = current.map_or_else(|| original.ends_with(".disabled"), |one| !one.enabled);
+    let name = format!("{}{}", plain(&original), if off { ".disabled" } else { "" });
+    if is_running(&state, &id) {
+        let staging = pending_dir(&app, &id)?.join(format!("copy-{}", files::pending::fresh_id()));
+        if let Some(parent) = staging.parent() {
+            fs::create_dir_all(parent).map_err(|error| format!("Could not create the queue folder: {error}"))?;
+        }
+        let queued = fs::copy(&source, &staging)
+            .map_err(|error| format!("Could not queue the downloaded file: {error}"))
+            .and_then(|_| queue_file(&app, &id, &staging, &name, current));
+        if queued.is_err() {
+            let _ = fs::remove_file(&staging);
+        }
+        queued?;
+        record_audit(&app, &id, "Mod", "Waits for the next start", &name);
+        return Ok(name);
+    }
+    ensure_stopped(&state, &id)?;
+    put_back(&folder, &keep, &source, current.map(|one| one.file_name.as_str()), &name, unix_now())?;
+    record_audit(&app, &id, "Mod", "Update rolled back", &name);
+    Ok(name)
 }
 
 #[tauri::command(async)]
@@ -268,4 +323,26 @@ pub(crate) fn plan_addon_install(
         let installed = known_installed(&client, &instance, installed);
         addons::plan_install(&client, &project_id, loader, &instance.version, &installed)
     })
+}
+
+#[cfg(test)]
+mod rollback_tests {
+    use super::*;
+
+    #[test]
+    fn the_newer_file_steps_aside_and_returns_when_it_fails() {
+        let root = std::env::temp_dir().join(format!("monolab-rollback-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (mods, keep) = (root.join("mods"), root.join("keep"));
+        fs::create_dir_all(&mods).unwrap();
+        fs::create_dir_all(&keep).unwrap();
+        fs::write(mods.join("a-2.jar"), b"new").unwrap();
+        assert!(put_back(&mods, &keep, &keep.join("gone.jar"), Some("a-2.jar"), "a-1.jar", 9).is_err());
+        assert!(mods.join("a-2.jar").is_file());
+        fs::write(keep.join("5-a-1.jar"), b"old").unwrap();
+        put_back(&mods, &keep, &keep.join("5-a-1.jar"), Some("a-2.jar"), "a-1.jar", 9).unwrap();
+        assert_eq!(fs::read(mods.join("a-1.jar")).unwrap(), b"old");
+        assert!(!mods.join("a-2.jar").exists() && keep.join("9-a-2.jar").is_file());
+        let _ = fs::remove_dir_all(&root);
+    }
 }

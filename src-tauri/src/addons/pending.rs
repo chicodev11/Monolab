@@ -446,6 +446,8 @@ pub(crate) struct AddonRollbackEntry {
     pub(crate) file_name: String,
     pub(crate) stored_name: String,
     pub(crate) created_at: u64,
+    pub(crate) version: String,
+    pub(crate) replaces: String,
 }
 
 pub(crate) fn percent_encode(text: &str) -> String {

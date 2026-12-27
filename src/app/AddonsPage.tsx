@@ -5,6 +5,7 @@ import { copyText } from "../lib/ui/copy";
 
 import { Fragment, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { commands } from "../lib/ipc";
+import type { AddonRollbackEntry } from "../lib/bindings";
 import { liveSupported } from "../lib/liveSessions";
 import { onWeb, onMonolink, monolinkTeam } from "../lib/bridge";
 import { ContextMenu, type ContextItem } from "../components/ui/ContextMenu";
@@ -51,12 +52,26 @@ import { BrowseEntry, CodeEditor, ModelView, PANEL_VIEWS, PanelServerTools, SWIT
 import type { AppController } from "./useAppController";
 
 export function AddonsPage({ app }: { app: AppController }) {
-  const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDesc, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkingUpdates, closeFile, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, holdAddonDrag, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, markAddonDragged, modelShown, moreTreeRows, moveEntries, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, propsReload, propsTab, putCommand, refresh, refreshAddons, removeAddon, reloadSshHosts, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonFilter, setAddonQuery, setAddonDesc, setAddonSort, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setSettingsTab, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleAddon, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, zipEntries } = app;
+  const { activeFile, addDroppedWebFiles, addFilesHere, addFolderHere, addon, addonCards, addonCounts, addonDesc, addonDrag, addonDragged, addonFilter, addonGroupCounts, addonQuery, addonReport, addonSort, addonStrip, addonTab, addonUpdateBy, adminOnly, askText, backupOpen, browsePath, browseTo, buildNews, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkingUpdates, closeFile, closeTab, command, commandColored, commandGhost, commandGhostRef, commandInputRef, compareOpen, confirmAction, consoleFilter, consoleHistory, consoleLevel, dbHostsSeen, deleteAddon, dialogBusy, dirtyTabs, diskOpen, dropping, editorCursor, editorNow, explorerPane, fileContent, fileDropRef, fileImage, fileQuery, fileSaved, fileView, glyphLooks, goFolder, groupDraft, groupOf, groupPicked, heldHints, hintAt, historyFile, historyIndex, historyView, holdAddonDrag, installAddon, installing, instances, lagCardView, launchGen, loadTool, loadUpgradeBuilds, logView, marketFileOf, marketUpdates, marketUpdating, markAddonDragged, modelShown, moreTreeRows, moveEntries, nbtDirty, nbtTabs, newFileHere, newFolderHere, openBrowse, openCrash, openFile, openFiles, openInstalledProject, openRunMenu, openTabs, openTrash, openUpdatePlan, openVersionDialog, openVersionPick, revertAddon, panelHosts, parentOf, pickAddonFiles, pickedAddons, pickedFiles, playerTab, propsReload, propsTab, putCommand, refresh, refreshAddons, removeAddon, reloadSshHosts, rememberOpened, retrySsh, rollbackUpgrade, runUpdatePlan, saveAllTabs, saveFile, selected, sendConsoleCommand, serverAdmin, serverIcons, setAddonFilter, setAddonQuery, setAddonDesc, setAddonSort, setBackupOpen, setCommand, setCompareOpen, setConsoleFilter, setConsoleLevel, setDbHostsOpen, setDiskOpen, setDropping, setEditorCursor, setError, setFileContent, setFileQuery, setFileSaved, setGroupDraft, setHeldHints, setHintAt, setHistoryFile, setHistoryIndex, setHistoryView, setLaunchGen, setLogView, setModal, setModelShown, setMrpackEntries, setNbtTick, setNotice, setOpenCrash, setPickedAddons, setPickedFiles, setPlayerTab, setPropsReload, setPropsTab, setServerIcons, setSettingsTab, setUpdatePlan, setUpgradeBuild, setUpgradeSnapshots, setUpgradeVersion, setUpgradeVersions, setVersionOpen, setVersionPick, shownAddons, shownHints, sshHostViews, swapVersion, switchTab, switchUpgradeCore, syncCommandGhost, tabAddons, tabBuffers, takeCommandGhost, teamRole, toggleAddon, toggleTreeFolder, tool, toolLoading, trashPicked, treeKids, treeOpen, treeTotal, unreachableState, updateBusy, updateMarketPlugins, updatePlan, upgradeBuild, upgradeBuilds, upgradeBuildsBusy, upgradeBusy, upgradeCore, upgradeHistory, upgradeInstance, upgradeSnapshots, upgradeUnchanged, upgradeVersion, upgradeVersions, versionOpen, versionPick, waiting, zipEntries } = app;
   const [addonView, setAddonView] = useState(() => localStorage.getItem("monolab-addon-view") ?? "none");
   const [addonMenu, setAddonMenu] = useState<{ fileName: string; x: number; y: number } | null>(null);
   const [folded, setFolded] = useState<string[]>([]);
   const [wideConsole, setWideConsole] = useState(false);
   const [matching, setMatching] = useState(false);
+  const [kept, setKept] = useState<AddonRollbackEntry[]>([]);
+  const keepsOld = tool === "addons" && !!selected && !selected.remoteHost && !selected.panelHost;
+  useEffect(() => {
+    if (!keepsOld || !selected) return setKept([]);
+    let gone = false;
+    commands.listAddonRollbacks(selected.id).then(
+      (found) => !gone && setKept(found),
+      () => !gone && setKept([]),
+    );
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keepsOld, selected?.id, app.addons]);
   const [showCards, setShowCards] = useState(() => localStorage.getItem("monolab-console-cards") !== "0");
   const toggleCards = () => {
     setShowCards(!showCards);
@@ -100,6 +115,7 @@ export function AddonsPage({ app }: { app: AppController }) {
   const addonItems = (one: (typeof shownAddons)[number]): ContextItem[] => {
     const card = addonCards[one.fileName];
     const picked = pickedAddons.includes(one.fileName);
+    const older = kept.find((item) => item.replaces === one.fileName);
     return [
       { label: one.enabled ? tr("Disable") : tr("Enable"), icon: one.enabled ? "power-off" : "power", onSelect: () => void toggleAddon(one, card?.title || one.name) },
       { label: picked ? tr("Deselect") : tr("Select"), icon: "check", onSelect: () => pickAddon(one.fileName) },
@@ -108,6 +124,7 @@ export function AddonsPage({ app }: { app: AppController }) {
       ...(card?.projectId ? [{ label: tr("Open in browser"), icon: "external" as const, onSelect: () => void app.openExternal(`https://modrinth.com/project/${card.projectId}`) }] : []),
       ...(addonUpdateBy.has(one.fileName) ? [{ label: tr("Update"), icon: "import" as const, onSelect: () => openUpdatePlan([one.fileName]) }] : []),
       { label: tr("Change version"), icon: "tag", onSelect: () => void openVersionPick(one) },
+      ...(older ? [{ label: tr("Go back to {0}", [older.version || older.fileName]), icon: "undo" as const, onSelect: () => void revertAddon(older, card?.title || one.name) }] : []),
       ...(!onWeb
         ? [{
             label: tr("Show in folder"),
@@ -1524,7 +1541,7 @@ export function AddonsPage({ app }: { app: AppController }) {
                       <>
                         {later && (
                           <span className="chip subtle" data-tip={tr("Applied on restart")}>
-                            {later.action === "remove" ? tr("Moves to the trash") : later.action === "toggle" ? (one.enabled ? tr("Turns off") : tr("Turns on")) : tr("New version")}
+                            {later.action === "remove" ? tr("Moves to the trash") : later.action === "toggle" ? (one.enabled ? tr("Turns off") : tr("Turns on")) : later.toVersion ? `→ ${later.toVersion}` : tr("New version")}
                           </span>
                         )}
                         {Object.keys(addonCounts.kinds).length > 1 && <span>{one.kind === "plugin" ? tr("Plugins") : tr("Mods")} · </span>}

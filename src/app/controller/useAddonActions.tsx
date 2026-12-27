@@ -1,4 +1,5 @@
 import type { Instance, AddonUpdate } from "../shared";
+import type { AddonRollbackEntry } from "../../lib/bindings";
 import type { Dispatch, SetStateAction, RefObject } from "react";
 import { commands } from "../../lib/ipc";
 import { waitingName } from "../../components/servers/WaitingChanges";
@@ -269,6 +270,14 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
       waits ? tr("{0} changes when the server starts next.", [title]) : one.enabled ? tr("Disabled {0}.", [title]) : tr("Enabled {0}.", [title]),
     );
   }
+  async function revertAddon(kept: AddonRollbackEntry, title: string) {
+    if (!selected) return;
+    const ok = await call(
+      () => commands.rollbackAddonUpdate(selected.id, kept.storedName).then(() => refreshAddons()),
+      tr("Changed {0} to {1}.", [title, kept.version || kept.fileName]) + later(),
+    );
+    if (ok) void loadWaiting();
+  }
   async function deleteAddon(one: Addon, sure = false) {
     if (!selected) return;
     const left = neededBy(addons, [one.fileName]);
@@ -291,5 +300,5 @@ export function useAddonActions({ addonCards, addonDrag, addonDragged, addons, a
       waits ? tr("{0} moves to the trash when the server starts next.", [one.name]) : tr("Moved {0} to the trash.", [one.name]),
     );
   }
-  return { applyAddonUpdates, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkAddonUpdates, deleteAddon, holdAddonDrag, loadWaiting, markAddonDragged, openUpdatePlan, openVersionPick, runUpdatePlan, swapVersion, toggleAddon };
+  return { applyAddonUpdates, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkAddonUpdates, deleteAddon, holdAddonDrag, loadWaiting, markAddonDragged, openUpdatePlan, openVersionPick, revertAddon, runUpdatePlan, swapVersion, toggleAddon };
 }

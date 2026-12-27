@@ -620,6 +620,7 @@
     "Rolled back to version {}": "$1 버전으로 복원",
     "The previous jar was not found.": "이전 jar 파일을 찾을 수 없어요.",
     "The previous jar path is malformed.": "이전 jar 파일 경로의 형식이 맞지 않아요.",
+    "Could not keep the current file: {error}": "현재 파일을 보관할 수 없어요: $1",
     "Could not keep the current jar: {error}": "현재 jar 파일을 보관할 수 없어요: $1",
     "Could not restore the previous jar: {error}": "이전 jar 파일을 복원할 수 없어요: $1",
     "Upgrade rolled back": "업그레이드 복원",

@@ -605,6 +605,7 @@
     "Rolled back to version {}": "バージョン $1 に戻しました",
     "The previous jar was not found.": "前の jar が見つかりませんでした。",
     "The previous jar path is malformed.": "前の jar のパスの形式が正しくありません。",
+    "Could not keep the current file: {error}": "現在のファイルを保管できません: $1",
     "Could not keep the current jar: {error}": "今の jar を残せませんでした: $1",
     "Could not restore the previous jar: {error}": "前の jar を復元できませんでした: $1",
     "Upgrade rolled back": "アップグレードを元に戻す",

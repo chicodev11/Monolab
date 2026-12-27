@@ -181,6 +181,73 @@ fn swap_in(mods: &Path, aside: &Path, remove: &[String], take: &[PathBuf]) -> Re
     done
 }
 
+#[derive(Debug, PartialEq)]
+enum Step {
+    Put { path: PathBuf, replaces: Option<Held> },
+    Drop(Held),
+}
+
+fn steps_for(ours: &[Held], leaving: &[String], coming: Vec<(PathBuf, Option<String>)>) -> Vec<Step> {
+    let mut left: Vec<&Held> = ours.iter().filter(|one| leaving.contains(&file_of(&one.path))).collect();
+    let mut steps = Vec::new();
+    for (path, id) in coming {
+        let name = file_of(&path);
+        let at =
+            left.iter().position(|one| file_of(&one.path) == name).or_else(|| left.iter().position(|one| id.as_ref() == Some(&one.id)));
+        let replaces = at.map(|at| left.remove(at).clone());
+        if replaces.is_none() && ours.iter().any(|one| file_of(&one.path) == name) {
+            continue;
+        }
+        steps.push(Step::Put { path, replaces });
+    }
+    steps.extend(left.into_iter().cloned().map(Step::Drop));
+    steps
+}
+
+fn wait_all(app: &AppHandle, id: &str, mods: &Path, steps: Vec<Step>) -> Result<(), String> {
+    let resting = pending_dir(app, id)?;
+    fs::create_dir_all(&resting).map_err(|error| format!("Could not create the queue folder: {error}"))?;
+    let mut copies = Vec::new();
+    let mut ready = Vec::new();
+    for step in steps {
+        match step {
+            Step::Put { path, replaces } => {
+                let copy = resting.join(format!("copy-{}", files::pending::fresh_id()));
+                copies.push(copy.clone());
+                if let Err(error) = fs::copy(&path, &copy) {
+                    copies.iter().for_each(|one| drop(fs::remove_file(one)));
+                    return Err(format!("Could not copy {}: {error}", file_of(&path)));
+                }
+                ready.push((Some(copy), file_of(&path), replaces));
+            }
+            Step::Drop(one) => ready.push((None, file_of(&one.path), Some(one))),
+        }
+    }
+    let installed = addons::scan(mods.parent().unwrap_or(mods));
+    let work = || -> Result<(), String> {
+        for (copy, name, held) in &ready {
+            match (copy, held) {
+                (Some(copy), held) => {
+                    let older = held.as_ref().and_then(|one| installed.iter().find(|other| other.file_name == file_of(&one.path)));
+                    queue_file(app, id, copy, name, older)?;
+                }
+                (None, Some(one)) => wait_for_start(app, id, files::pending::REMOVE, name, name, &one.name)?,
+                (None, None) => {}
+            }
+        }
+        Ok(())
+    };
+    let before: Vec<String> = files::pending::list(&resting).into_iter().map(|one| one.id).collect();
+    let done = work();
+    if done.is_err() {
+        for one in files::pending::list(&resting).iter().filter(|one| !before.contains(&one.id)) {
+            let _ = files::pending::cancel(&resting, &one.id);
+        }
+    }
+    copies.iter().for_each(|one| drop(fs::remove_file(one)));
+    done
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub async fn match_with_launcher(app: AppHandle, input: MatchInput) -> Result<(), String> {
@@ -202,7 +269,7 @@ pub async fn match_with_launcher(app: AppHandle, input: MatchInput) -> Result<()
         record_audit(&app, &input.id, "Mod", "Matched a Modrinth App instance to the server", &one.name);
         return Ok(());
     }
-    ensure_stopped(&app.state(), &input.id)?;
+    let running = serving(&app.state(), &input.id);
     let bin = addon_trash_dir(&app, &input.id)?;
     let desk =
         app.path().monolab_data_dir().map_err(|error| error.to_string())?.join("launcher-read").join(format!("libraries-{}", input.id));
@@ -213,10 +280,18 @@ pub async fn match_with_launcher(app: AppHandle, input: MatchInput) -> Result<()
         let left: Vec<PathBuf> = from.iter().map(|one| one.path.clone()).filter(|path| !paths.contains(path)).collect();
         let found = libraries(&chosen, &left, &desk)?;
         let all: Vec<PathBuf> = paths.iter().cloned().chain(found.iter().map(|file| desk.join(file))).collect();
+        if running {
+            let twin = |path: &Path| take.iter().find(|one| one.path == path).map(|one| one.id.clone());
+            let steps = steps_for(to, &leaving, all.iter().map(|path| (path.clone(), twin(path))).collect());
+            return wait_all(&app, &input.id, &Path::new(&server.path).join("mods"), steps);
+        }
         swap_in(&Path::new(&server.path).join("mods"), &bin, &leaving, &all)
     });
     let _ = fs::remove_dir_all(&desk);
     done?;
+    if running {
+        return Ok(());
+    }
     record_audit(&app, &input.id, "Mod", "Matched the server to a Modrinth App instance", &one.name);
     Ok(())
 }
@@ -235,6 +310,25 @@ mod tests {
         let short: Vec<(Option<String>, Option<String>)> =
             found.into_iter().map(|(one, other)| (one.map(|one| one.id + &one.version), other.map(|one| one.id + &one.version))).collect();
         assert_eq!(short, [(Some("b1".into()), Some("b2".into())), (Some("c1".into()), None), (None, Some("d1".into()))]);
+    }
+
+    #[test]
+    fn a_running_server_gets_swaps_and_removals_in_order() {
+        let ours = [one("a", "1"), one("b", "1"), one("c", "1")];
+        let leaving = ["a-1.jar".to_string(), "b-1.jar".to_string()];
+        let coming = vec![
+            (PathBuf::from("a-2.jar"), Some("a".to_string())),
+            (PathBuf::from("c-1.jar"), None),
+            (PathBuf::from("d-1.jar"), Some("d".to_string())),
+        ];
+        assert_eq!(
+            steps_for(&ours, &leaving, coming),
+            [
+                Step::Put { path: "a-2.jar".into(), replaces: Some(one("a", "1")) },
+                Step::Put { path: "d-1.jar".into(), replaces: None },
+                Step::Drop(one("b", "1")),
+            ]
+        );
     }
 
     #[test]

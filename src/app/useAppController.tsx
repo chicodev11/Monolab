@@ -2213,7 +2213,7 @@ ${payload.plugin}`;
   }
   const { addDroppedFiles, addDroppedWebFiles, addFilesHere, addFolderHere, askFolderMerge, askMove, browseTo, clearActive, closeFile, closeOtherTabs, closeTab, dirtyTabs, downloadEntry, editorDirtyHere, fileSteps, forgetTab, goFolder, leaveEditor, loadTreeFolder, mayLeaveFile, moreTreeRows, moveEntries, newFileHere, newFolderHere, openedHashes, openFile, openTrash, parentOf, reloadTrash, rememberOpened, renameEntry, saveAllTabs, saveChecked, saveFile, setTreeKids, setTreeOpen, setTreeTotal, showBuffer, stashActive, stepFiles, switchTab, toggleTreeFolder, trashEntry, trashPicked, treeKids, treeOpen, treeServer, treeTotal, unzipEntry, zipEntries } = useFileActions({ lastSaved, myHandle, activeFile, askFor, askText, browsePath, call, confirmAction, dropNbt, editorNow, fileContent, fileDropRef, fileImage, fileSaved, fileView, leaveEditorRef, modal, nbtDirty, nbtTabs, openTabs, page, pickedFiles, sayWith, selected, setActiveFile, setAsk, setBrowseEntries, setBrowsePath, setError, setFileContent, setFileImage, setFileQuery, setFileSaved, setFileView, setNotice, setOpenTabs, setPickedFiles, setTrashBusy, setTrashList, tabBuffers, tool });
   const [playerTab, setPlayerTab] = useState<"online" | "all" | "whitelist" | "operator" | "ban" | "reports" | "ranks" | "permissions">("all");
-  const { applyAddonUpdates, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkAddonUpdates, deleteAddon, holdAddonDrag, loadWaiting, markAddonDragged, openUpdatePlan, openVersionPick, runUpdatePlan, swapVersion, toggleAddon } = useAddonActions({ addonCards, addonDrag, addonDragged, addons, addonUpdateBy, addonUpdates, call, confirmAction, pickedAddons, refreshAddons, selected, setAddonCards, setAddons, setAddonUpdates, setCheckingUpdates, setDialogBusy, setError, setNotice, setPickedAddons, setUpdateBusy, setUpdatePlan, setVersionPick, setWaiting, updatePlan, versionPick });
+  const { applyAddonUpdates, bulkDeleteAddons, bulkToggleAddons, cancelWaiting, checkAddonUpdates, deleteAddon, holdAddonDrag, loadWaiting, markAddonDragged, openUpdatePlan, openVersionPick, revertAddon, runUpdatePlan, swapVersion, toggleAddon } = useAddonActions({ addonCards, addonDrag, addonDragged, addons, addonUpdateBy, addonUpdates, call, confirmAction, pickedAddons, refreshAddons, selected, setAddonCards, setAddons, setAddonUpdates, setCheckingUpdates, setDialogBusy, setError, setNotice, setPickedAddons, setUpdateBusy, setUpdatePlan, setVersionPick, setWaiting, updatePlan, versionPick });
   async function exportMrpack() {
     if (!selected) return;
     try {
@@ -2867,6 +2867,7 @@ ${payload.plugin}`;
     openUpdatePlan,
     openVersionDialog,
     openVersionPick,
+    revertAddon,
     openViewInMain,
     openedHashes,
     openedLinked,
