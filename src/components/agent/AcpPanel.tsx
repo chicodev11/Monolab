@@ -1,3 +1,4 @@
+import { tellAgent } from "../../lib/agent/agentNotice";
 import { askedDone, askedText } from "../../lib/agent/agentAsk";
 import { useChatDraft } from "../../lib/agent/chatDraft";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -274,6 +275,7 @@ export function AcpPanel({
       } else if (event.kind === "done") {
         setBusy(false);
         setAsks([]);
+        if (data.stopReason !== "cancelled") tellAgent({ kind: "done", body: "" });
         if (typeof data.error === "string") setLines((was) => [...was, { kind: "note", text: data.error as string }]);
         else if (data.stopReason === "cancelled") setLines((was) => [...was, { kind: "note", text: tr("Stopped.") }]);
         else if (data.stopReason === "refusal") setLines((was) => [...was, { kind: "note", text: tr("The agent declined.") }]);

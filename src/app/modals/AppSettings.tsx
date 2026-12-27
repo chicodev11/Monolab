@@ -503,8 +503,8 @@ export function AppSettingsModal({ app }: { app: AppController }) {
                       <strong>{tr("Windows notifications")}</strong>
                       <small>
                         {desktopAlertsEnabled
-                          ? tr("Enabled. You'll get Windows notifications when a server crashes, lags or a task sends an alert.")
-                          : tr("Get Windows notifications when a server crashes, lags or a task sends an alert. Windows asks for permission the first time.")}
+                          ? tr("Enabled. You'll get Windows notifications when a server crashes or lags, a task sends an alert, or the agent finishes or needs your approval.")
+                          : tr("Get Windows notifications when a server crashes or lags, a task sends an alert, or the agent finishes or needs your approval. Windows asks for permission the first time.")}
                       </small>
                     </div>
                     <label className="switch">

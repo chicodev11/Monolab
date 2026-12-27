@@ -1,9 +1,11 @@
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 import { applyLine, emptyChat, settle, type ChatModel, type ChatUsage } from "./claudeChat";
+import { chatNotice, tellAgent } from "./agentNotice";
+import { savedMode } from "./agentStart";
 
 type Line = { id: string; line?: string; exited?: boolean };
-type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean };
+type ChatEntry = { chatId: string | null; model: ChatModel; ended: boolean; engine?: string };
 
 const EMPTY: ChatEntry = { chatId: null, model: emptyChat, ended: false };
 
@@ -160,7 +162,11 @@ export function startChatListener() {
       if (entry.chatId !== event.payload.id) continue;
       let model = entry.model;
       let ended = entry.ended;
-      if (event.payload.line) model = applyLine(model, event.payload.line);
+      if (event.payload.line) {
+        model = applyLine(model, event.payload.line);
+        const notice = chatNotice(entry.model, model, savedMode(entry.engine ?? "claude") === "auto");
+        if (notice) tellAgent(notice);
+      }
       if (event.payload.exited) {
         ended = true;
         model = { ...settle(model), tasks: undefined };

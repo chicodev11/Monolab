@@ -681,7 +681,7 @@ export function AccountSettings({ onError, onNotice, confirm }: { onError: (mess
                 </div>
                 <div className="mlt-actions">
                   <button type="button" className="button primary" onClick={() => void answer(invite, true)}>
-                    {tr("Join")}
+                    {tr("Join team")}
                   </button>
                   <button type="button" className="button secondary" onClick={() => void answer(invite, false)}>
                     {tr("Turn down")}
@@ -943,7 +943,7 @@ function Teams({
                         {tr("Not now")}
                       </button>
                       <button type="button" className="button primary" onClick={() => void join()}>
-                        {preview.preview.needs_approval ? tr("Ask to join") : tr("Join")}
+                        {preview.preview.needs_approval ? tr("Ask to join") : tr("Join team")}
                       </button>
                     </div>
                   </>

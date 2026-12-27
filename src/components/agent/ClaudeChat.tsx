@@ -619,7 +619,7 @@ export function ClaudeChat({
         setModel(settle(start));
         const id = await commands.claudeChatOpen(server.id, target, modeRef.current, modelRef.current, effortRef.current, engine, savedCodeMode(), savedCompactAt(), { ...boostRef.current, skills: savedOwnSkills() });
         chatRef.current = id;
-        setChatEntry(server.id, { chatId: id, ended: false });
+        setChatEntry(server.id, { chatId: id, ended: false, engine });
         stick.current = true;
         input.current?.focus();
       } catch (cause) {
@@ -659,7 +659,7 @@ export function ClaudeChat({
           for (const line of state.pending) start = applyLine(start, line);
           chatRef.current = state.id;
           if (engine === "codex") void commands.claudeChatModel(state.id, modelRef.current).catch(() => undefined);
-          setChatEntry(server.id, { chatId: state.id, model: start, ended: false });
+          setChatEntry(server.id, { chatId: state.id, model: start, ended: false, engine });
           setOpening(false);
         } else {
           await open(session);

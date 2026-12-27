@@ -106,7 +106,7 @@
 .chat-tool-result { color: var(--text-2); }
 .chat-spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--text-2); border-radius: 50%; animation: toast-spin 800ms linear infinite; }
 .chat-thinking { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-body); }
-.chat-thinking .chat-spin { flex: none; }
+.chat-thinking > :is(.chat-spin, .button) { flex: none; white-space: nowrap; }
 .chat-thought { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-place { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border: 0; border-radius: var(--r-xs); background: var(--raise); color: var(--text); font: inherit; vertical-align: baseline; cursor: pointer; }
 .chat-place:hover { background: var(--raise-hover); }
