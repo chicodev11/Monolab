@@ -347,6 +347,13 @@ fn reads_the_version_paper_writes_down() {
 }
 
 #[test]
+fn a_backup_name_has_nothing_the_shell_would_split() {
+    assert_eq!(backup_name(7, "before-upgrade"), "7-before-upgrade.tar.gz");
+    assert_eq!(backup_name(7, "Before modpack; import'$(x)"), "7-Before-modpack--import---x-.tar.gz");
+    assert_eq!(backup_name(7, "이름 worlds"), "7-이름-worlds.tar.gz");
+}
+
+#[test]
 fn reads_the_fabric_version_from_its_folders() {
     let seen = read_evidence(
         "@jars\nserver.jar\n@marker\nyes\n@pumpkin\n@neoforge\n@forge\n@fabric\nyes\n@plugins\n@mods\nyes\n\

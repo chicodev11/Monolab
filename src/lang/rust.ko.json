@@ -756,6 +756,8 @@
     "Could not move the backup file: {error}": "백업 파일을 옮길 수 없어요: $1",
     "worlds only": "월드만",
     "Could not delete the backup: {error}": "백업을 삭제할 수 없어요: $1",
+    "Before partial rollback": "일부 복원 전",
+    "Before chunk trim": "청크 정리 전",
     "Before rollback": "복원 전",
     "Could not open the backup: {error}": "백업을 열 수 없어요: $1",
     "The backup is corrupted: {error}": "백업이 손상됐어요: $1",

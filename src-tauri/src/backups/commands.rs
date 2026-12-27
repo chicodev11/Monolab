@@ -257,9 +257,9 @@ pub(crate) async fn list_backups(app: AppHandle, id: String) -> Result<Vec<backu
                 .map(|one| backups::BackupFile {
                     size_mib: one.size_bytes as f64 / 1_048_576.0,
                     created_at: one.modified_at,
+                    note: backups::far_note(&one.name),
+                    worlds_only: backups::is_worlds_only(&one.name),
                     file_name: one.name,
-                    note: "SSH".into(),
-                    worlds_only: false,
                     whole_mib: None,
                 })
                 .collect());

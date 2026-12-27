@@ -616,6 +616,20 @@ fn bare(file_name: &str) -> &str {
     file_name.trim_end_matches(".zip").trim_end_matches(".tar.gz").trim_end_matches(parts::END)
 }
 
+pub fn far_note(file_name: &str) -> String {
+    let label = bare(file_name);
+    let label = label.split_once('-').filter(|(at, _)| at.bytes().all(|one| one.is_ascii_digit())).map_or(label, |(_, rest)| rest);
+    match label {
+        "before-restore" => "Before rollback".into(),
+        "before-partial-restore" => "Before partial rollback picked".into(),
+        _ => {
+            let words = label.replace(['-', '_'], " ");
+            let mut letters = words.chars();
+            letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+        }
+    }
+}
+
 pub fn is_worlds_only(file_name: &str) -> bool {
     bare(file_name).ends_with("worlds_only")
 }
@@ -818,6 +832,21 @@ mod tests {
 
     fn stored(vault: &Path) -> usize {
         fs::read_dir(vault.join("parts")).unwrap().flatten().map(|one| fs::read_dir(one.path()).unwrap().count()).sum()
+    }
+
+    #[test]
+    fn ssh_backups_are_named_after_why_they_were_made() {
+        for (file, note) in [
+            ("1798350258-manual.tar.gz", "Manual"),
+            ("1798350258-manual_picked.tar.gz", "Manual picked"),
+            ("1798350258-auto_worlds_only.tar.gz", "Auto worlds only"),
+            ("1798350258-before-restore.tar.gz", "Before rollback"),
+            ("1798350258-before-partial-restore.tar.gz", "Before partial rollback picked"),
+            ("1798350258-before-modpack-import.tar.gz", "Before modpack import"),
+            ("my-own.tar.gz", "My own"),
+        ] {
+            assert_eq!(far_note(file), note);
+        }
     }
 
     #[test]

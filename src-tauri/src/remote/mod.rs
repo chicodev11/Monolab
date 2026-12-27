@@ -1655,10 +1655,15 @@ pub fn backup_vault(folder: &str) -> String {
     format!("{folder}/../.monolab-backups/{own}")
 }
 
+pub(crate) fn backup_name(at: u64, label: &str) -> String {
+    let label: String = label.trim().chars().map(|one| if one.is_alphanumeric() || "-_.".contains(one) { one } else { '-' }).collect();
+    format!("{at}-{label}.tar.gz")
+}
+
 pub async fn make_backup(app: &AppHandle, host_id: &str, folder: &str, label: &str, only: &[String]) -> Result<String, String> {
     let folder = folder.trim_end_matches('/');
     let vault = backup_vault(folder);
-    let name = format!("{}-{label}.tar.gz", unix_secs());
+    let name = backup_name(unix_secs(), label);
     let what =
         if only.is_empty() { ".".to_string() } else { only.iter().map(|one| quote(&format!("./{one}"))).collect::<Vec<_>>().join(" ") };
     let conn = connect(app, host_id).await?;

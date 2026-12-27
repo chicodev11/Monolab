@@ -763,6 +763,8 @@
     "Could not move the backup file: {error}": "バックアップファイルを移動できませんでした: $1",
     "worlds only": "ワールドのみ",
     "Could not delete the backup: {error}": "バックアップを削除できませんでした: $1",
+    "Before partial rollback": "一部復元前",
+    "Before chunk trim": "チャンク整理前",
     "Before rollback": "復元前",
     "Could not open the backup: {error}": "バックアップを開けませんでした: $1",
     "The backup is corrupted: {error}": "バックアップが壊れています: $1",

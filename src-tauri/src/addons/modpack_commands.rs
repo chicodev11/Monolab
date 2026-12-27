@@ -157,12 +157,10 @@ pub(crate) async fn import_cfpack(app: AppHandle, state: State<'_, AppState>, id
     fs::create_dir_all(&staging).map_err(|error| error.to_string())?;
     let staged = stage_cfpack(&app, &instance.id, &pack_path, &pack, &staging);
     let result = match staged {
-        Ok(done) => remote::make_backup(&app, &instance.remote_host, &instance.path, "Before modpack import", &[])
-            .await
-            .map(|_| ())
-            .or(Ok::<(), String>(()))
-            .and(remote::upload_tree(&app, &instance.remote_host, &instance.path, &staging).await)
-            .map(|_| done),
+        Ok(done) => match remote::make_backup(&app, &instance.remote_host, &instance.path, "before-modpack-import", &[]).await {
+            Ok(_) => remote::upload_tree(&app, &instance.remote_host, &instance.path, &staging).await.map(|_| done),
+            Err(error) => Err(error),
+        },
         Err(error) => Err(error),
     };
     let _ = fs::remove_dir_all(&staging);
@@ -229,9 +227,7 @@ pub(crate) fn import_cfpack_local(app: AppHandle, id: String, path: String) -> R
     let pack = addons::cfpack::read(&pack_path)?;
     let folder = PathBuf::from(&instance.path);
 
-    if let Ok(vault) = backup_folder(&app, &instance) {
-        let _ = backups::create(Path::new(&instance.path), "Before modpack import", &vault, false);
-    }
+    backups::create(Path::new(&instance.path), "Before modpack import", &backup_folder(&app, &instance)?, false)?;
 
     let overrides = addons::cfpack::extract_overrides(&pack_path, &folder)?;
     let list = addons::cfpack::write_list(&pack, &folder)?;

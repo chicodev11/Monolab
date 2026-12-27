@@ -68,10 +68,15 @@ pub(crate) async fn apply_pending_remote(app: &AppHandle, instance: &ServerInsta
     }
     for one in files::pending::take(&resting, files::pending::PACK) {
         let staged = resting.join(&one.staged);
-        if one.detail == PACK_BACKUP {
-            let _ = remote::make_backup(app, &instance.remote_host, &instance.path, "Before modpack import", &[]).await;
-        }
-        let done = remote::upload_tree(app, &instance.remote_host, &instance.path, &staged).await.map(|_| ());
+        let kept = if one.detail == PACK_BACKUP {
+            remote::make_backup(app, &instance.remote_host, &instance.path, "before-modpack-import", &[]).await.map(|_| ())
+        } else {
+            Ok(())
+        };
+        let done = match kept {
+            Ok(()) => remote::upload_tree(app, &instance.remote_host, &instance.path, &staged).await.map(|_| ()),
+            Err(error) => Err(error),
+        };
         let _ = fs::remove_dir_all(&staged);
         tell_pack(app, &instance.id, &one, done)?;
     }
@@ -368,9 +373,7 @@ fn apply_packs(app: &AppHandle, instance: &ServerInstance) -> Result<(), String>
         let staged = resting.join(&one.staged);
         let done = off_runtime(|| {
             if one.detail == PACK_BACKUP {
-                if let Ok(vault) = backup_folder(app, instance) {
-                    let _ = backups::create(Path::new(&instance.path), "Before modpack import", &vault, false);
-                }
+                backups::create(Path::new(&instance.path), "Before modpack import", &backup_folder(app, instance)?, false)?;
             }
             copy_tree_counting(&staged, Path::new(&instance.path), &|| {}).map(|_| ())
         });
