@@ -10,6 +10,7 @@ let delay = 0;
 const calls: string[] = [];
 const later = (value: unknown) => new Promise<string>((done) => setTimeout(() => done(JSON.stringify(value)), delay));
 
+let offline = false;
 let dropLive = false;
 function emit(event: string, payload: unknown) {
   if (dropLive && event === "file-live") return;
@@ -29,10 +30,13 @@ vi.mock("../bridge", () => ({
     calls.push(args.op + ":" + (body.version ?? ""));
     switch (args.op) {
       case "join":
+        if (offline) throw new Error("offline");
         if (!host.members.size) host.doc = Text.of(String(body.text).split("\n"));
         host.members.add(body.clientID);
         return later({ version: host.version, doc: host.doc.toString(), canEdit: true });
       case "push": {
+        if (offline) throw new Error("offline");
+        if (!host.members.has(body.clientID)) return later({ ok: false, gone: true });
         if (body.version !== host.version) return later({ ok: false });
         const start = host.version;
         for (const update of body.updates as Wire[]) {
@@ -43,7 +47,12 @@ vi.mock("../bridge", () => ({
         emit("file-live", { serverId: args.id, path: args.path, version: start, updates: body.updates });
         return later({ ok: true });
       }
+      case "cursor":
+        emit("file-live-cursor", { serverId: args.id, path: args.path, who: "@" + body.clientID, clientID: body.clientID, version: body.version, anchor: body.anchor, head: body.head });
+        return later({ ok: true });
       case "pull":
+        if (offline) throw new Error("offline");
+        if (!host.members.has(body.clientID)) return later({ gone: true });
         return later({ version: body.version, updates: host.log.slice(body.version) });
       case "saved":
         if (body.version === host.version) emit("file-live-saved", { serverId: args.id, path: args.path, version: host.version, by: "host" });
@@ -54,7 +63,7 @@ vi.mock("../bridge", () => ({
   },
 }));
 
-const { startLive } = await import("./liveFile");
+const { smallestChange, startLive } = await import("./liveFile");
 
 function editor(text: string) {
   const slot = new Compartment();
@@ -75,6 +84,7 @@ afterEach(() => {
   host.members.clear();
   listeners.clear();
   dropLive = false;
+  offline = false;
   calls.length = 0;
 });
 
@@ -111,6 +121,60 @@ describe("live editing", { timeout: 40_000 }, () => {
     expect(bob.saved).toEqual(["ab"]);
     amy.stop();
     bob.stop();
+  });
+
+  const carets = (view: EditorView) => [...view.dom.querySelectorAll(".cm-live-caret")].map((one) => view.posAtDOM(one));
+
+  it("shows each other's caret where it really is, also to a late window and after typing", async () => {
+    delay = 5;
+    const amy = editor("one\ntwo\nthree");
+    await settle();
+    amy.view.dispatch({ selection: { anchor: 5 } });
+    await settle();
+    const bob = editor("one\ntwo\nthree");
+    await settle();
+    expect(carets(bob.view)).toEqual([5]);
+    bob.view.dispatch({ selection: { anchor: 8 } });
+    for (const letter of "hello") {
+      const at = bob.view.state.selection.main.head;
+      bob.view.dispatch({ changes: { from: at, insert: letter }, selection: { anchor: at + 1 } });
+      amy.view.dispatch({ changes: { from: 0, insert: "#" } });
+      await new Promise((done) => setTimeout(done, 30));
+    }
+    await settle();
+    expect(amy.view.state.doc.toString()).toBe("#####one\ntwo\nhellothree");
+    expect(bob.view.state.doc.toString()).toBe(amy.view.state.doc.toString());
+    expect(carets(amy.view)).toEqual([bob.view.state.selection.main.head]);
+    expect(carets(bob.view)).toEqual([amy.view.state.selection.main.head]);
+    amy.stop();
+    bob.stop();
+  });
+
+  it("keeps what was typed while the connection was gone", async () => {
+    delay = 2;
+    const amy = editor("one\ntwo");
+    const bob = editor("one\ntwo");
+    await settle();
+    offline = true;
+    bob.view.dispatch({ changes: { from: 7, insert: " bob" }, selection: { anchor: 11 } });
+    await settle();
+    host.doc = Text.of(["amy one", "two"]);
+    host.log.push({ clientID: "x", changes: [[0, "amy "], 7] });
+    host.version += 1;
+    for (const id of [...host.members].slice(1)) host.members.delete(id);
+    offline = false;
+    for (let round = 0; round < 5; round += 1) await settle();
+    expect(bob.view.state.doc.toString()).toBe("amy one\ntwo bob");
+    expect(host.doc.toString()).toBe("amy one\ntwo bob");
+    expect(bob.view.state.selection.main.head).toBe(15);
+    amy.stop();
+    bob.stop();
+  });
+
+  it("changes only the part that differs and never splits an emoji", () => {
+    expect(smallestChange("a\nb\nc", "a\nX\nc")).toEqual({ from: 2, to: 3, insert: "X" });
+    expect(smallestChange("a😀b", "a😁b")).toEqual({ from: 1, to: 3, insert: "😁" });
+    expect(smallestChange("aaa", "aa")).toEqual({ from: 2, to: 3, insert: "" });
   });
 
   it("catches up by pulling when change events are lost", async () => {

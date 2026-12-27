@@ -790,6 +790,7 @@ function Teams({
     }
   });
   const [adding, setAdding] = useState(false);
+  const draft = useRef(false);
   const [newName, setNewName] = useState("");
   const [link, setLink] = useState("");
   const [preview, setPreview] = useState<{ code: string; preview: Preview } | null>(null);
@@ -825,7 +826,10 @@ function Teams({
       if (message.type === "notice") {
         const data = (message.data ?? {}) as Record<string, string>;
         if (message.kind === "join_request") onNotice(tr("@{0} wants to join {1}.", [data.user, data.name]));
-        if (message.kind === "joined") onNotice(tr("You joined {0}.", [data.name]));
+        if (message.kind === "joined") {
+          onNotice(tr("You joined {0}.", [data.name]));
+          if (data.team && !draft.current) setOpenId(data.team);
+        }
         if (message.kind === "rejected") onNotice(tr("Your request to join {0} was turned down.", [data.name]));
         if (message.kind === "removed") onNotice(tr("You were removed from {0}.", [data.name]));
         if (message.kind === "team_deleted") onNotice(tr("{0} was deleted.", [data.name]));
@@ -835,7 +839,7 @@ function Teams({
       }
     });
     return () => void off.then((stop) => stop());
-  }, [loadTeams, onNotice]);
+  }, [loadTeams, onNotice, setOpenId]);
 
   const look = useCallback(
     async (text: string) => {
@@ -885,6 +889,7 @@ function Teams({
     }
   }
 
+  draft.current = !!(newName.trim() || link.trim() || preview);
   const list = teams ?? [];
   const shown = adding ? null : list.find((team) => team.id === openId) ?? list[0] ?? null;
   const addView = teams !== null && (adding || !shown);

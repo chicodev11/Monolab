@@ -408,7 +408,6 @@ export function useAppController() {
     discordPresence: false,
     updateChannel: "stable",
     anonymousStats: true,
-    statsNoticeSeen: true,
     keepAwake: "off",
     agentCrash: false,
     agentMorning: "",
@@ -1342,6 +1341,19 @@ const ERROR_LIFE = 8_000;
   }
   useEffect(() => {
     void askWhoAmI();
+    if (!onMonolink) return;
+    let later = 0;
+    const off = import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<{ type?: string; kind?: string }>("account-live", ({ payload }) => {
+        if (payload.type !== "team_changed" && payload.kind !== "role_changed") return;
+        window.clearTimeout(later);
+        later = window.setTimeout(() => void askWhoAmI(), 400);
+      }),
+    );
+    return () => {
+      window.clearTimeout(later);
+      void off.then((stop) => stop());
+    };
   }, []);
   const hereId = page === "instance" ? (selected?.id ?? "") : "";
   useEffect(() => {

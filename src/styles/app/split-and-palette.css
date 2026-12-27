@@ -51,8 +51,6 @@ body.split-resizing { cursor: col-resize; }
 .files-ide .ft-chev { width: 18px; height: 18px; }
 .files-ide .ft-chev svg { width: 15px; height: 15px; }
 .files-ide .ft-sub { font-size: var(--fs-body); }
-.files-ide .ft-editing svg { width: 15px; height: 15px; }
-.files-ide .ft-editing small { font-size: var(--fs-label); }
 .files-ide .ft-note, .files-ide .ft-more { font-size: var(--fs-body); padding-left: calc(32px + var(--depth, 0) * 16px); }
 .files-ide .ft-more { height: 32px; }
 .files-ide .ft-empty, .files-ide .ft-picked strong { font-size: var(--fs-body); }

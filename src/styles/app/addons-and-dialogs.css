@@ -52,8 +52,6 @@
   place-items: center;
   cursor: pointer;
 }
-.addon-all { grid-auto-flow: column; gap: 12px; min-height: 40px; margin-right: 8px; padding-left: 16px; color: var(--text-3); font-size: var(--fs-card); font-weight: 600; }
-.addon-all:hover { color: var(--text); }
 .addon-pick input {
   position: absolute;
   width: 1px;
@@ -1161,6 +1159,12 @@ input[type="number"]::-webkit-inner-spin-button {
   margin-left: auto;
   font-size: var(--fs-body);
 }
+.addon-waiting-fold { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.addon-waiting-fold strong { flex: none; }
+.addon-waiting-fold .muted { flex: 1; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addon-waiting-fold svg { flex: none; rotate: -90deg; transition: rotate var(--fast); }
+.addon-waiting-fold[aria-expanded="true"] svg { rotate: 0deg; }
+@media (prefers-reduced-motion: reduce) { .addon-waiting-fold svg { transition: none; } }
 
 .panel-head {
   display: flex;

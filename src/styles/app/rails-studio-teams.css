@@ -436,7 +436,12 @@
 
 
 .editing-chip { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; margin: 8px 8px 0; font-size: var(--fs-label); }
-.editing-chip svg { width: 13px; height: 13px; }
+.face-pile { display: inline-flex; flex: none; align-items: center; }
+.person-face { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 20px; height: 20px; overflow: hidden; border: 1.5px solid var(--person); border-radius: 50%; background: var(--raise-hover); color: var(--text); font-size: 10px; font-weight: 700; line-height: 1; }
+.person-face + .person-face { margin-left: -6px; }
+.person-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.person-face svg { width: 11px; height: 11px; }
+@keyframes live-name-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
 .memo-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .memo-column { display: flex; min-height: 160px; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--raise); }
 .memo-column.dropping { border-style: dashed; }

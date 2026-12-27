@@ -18,7 +18,7 @@ import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { toml } from "@codemirror/legacy-modes/mode/toml";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
-import { startLive, type LiveTarget } from "../../lib/files/liveFile";
+import { smallestChange, startLive, type LiveTarget } from "../../lib/files/liveFile";
 import { glyphMarks, type GlyphLook } from "../../lib/files/glyphMarks";
 import {
   crosshairCursor,
@@ -165,6 +165,8 @@ export function CodeEditor({
   const glyphSlot = useRef(new Compartment());
   const locking = useRef(new Compartment());
   const breaks = useRef(new Compartment());
+  const echoes = useRef<string[]>([]);
+  const seen = useRef(value);
 
   useEffect(() => {
     if (!host.current) return;
@@ -220,7 +222,12 @@ export function CodeEditor({
         glyphSlot.current.of(glyphMarks(glyphs ?? {})),
         ...(language ? [language] : []),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) handlers.current.onChange(update.state.sliceDoc());
+          if (update.docChanged) {
+            const text = update.state.sliceDoc();
+            echoes.current.push(text);
+            if (echoes.current.length > 50) echoes.current.shift();
+            handlers.current.onChange(text);
+          }
           if (update.docChanged || update.selectionSet) tell(update.state);
         }),
       ],
@@ -239,15 +246,28 @@ export function CodeEditor({
   useEffect(() => {
     const now = view.current;
     if (!now) return;
+    const echoed = echoes.current.lastIndexOf(value);
+    if (echoed >= 0) {
+      echoes.current.splice(0, echoed + 1);
+      seen.current = value;
+      return;
+    }
+    if (seen.current === value) return;
+    seen.current = value;
+    echoes.current = [];
     if (now.state.lineBreak !== (value.includes("\r\n") ? "\r\n" : "\n")) {
       now.dispatch({ effects: breaks.current.reconfigure(lineBreakOf(value)) });
     }
     if (now.state.sliceDoc() === value) return;
-    now.dispatch({ changes: { from: 0, to: now.state.doc.length, insert: value } });
-  }, [value]);
+    const next = now.state.toText(value);
+    const change = smallestChange(now.state.doc.toString(), next.toString());
+    now.dispatch({ changes: { from: change.from, to: change.to, insert: next.slice(change.from, change.from + change.insert.length) } });
+    echoes.current = [];
+  });
 
   const liveServer = live?.serverId ?? "";
   const livePath = live?.path ?? "";
+  const liveRole = live?.role ?? "";
   useEffect(() => {
     view.current?.dispatch({ effects: glyphSlot.current.reconfigure(glyphMarks(glyphs ?? {})) });
   }, [glyphs]);
@@ -262,7 +282,7 @@ export function CodeEditor({
       (text) => handlers.current.onLiveSaved?.(text),
       () => {},
     );
-  }, [liveServer, livePath]);
+  }, [liveServer, livePath, liveRole]);
 
   useEffect(() => {
     view.current?.dispatch({

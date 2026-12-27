@@ -100,8 +100,6 @@ pub(crate) struct AppSettings {
     pub(crate) update_channel: String,
     #[serde(default = "default_true")]
     pub(crate) anonymous_stats: bool,
-    #[serde(default)]
-    pub(crate) stats_notice_seen: bool,
     #[serde(default = "default_keep_awake")]
     pub(crate) keep_awake: String,
     #[serde(default)]
@@ -179,7 +177,6 @@ impl Default for AppSettings {
             discord_presence: false,
             update_channel: default_update_channel(),
             anonymous_stats: true,
-            stats_notice_seen: false,
             keep_awake: default_keep_awake(),
             agent_crash: false,
             agent_morning: String::new(),

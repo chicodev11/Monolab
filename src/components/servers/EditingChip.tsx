@@ -1,22 +1,26 @@
 import { useEffect, useState } from "react";
 import { call, listenTo, monolinkWhoAmI, onMonolink, onWeb } from "../../lib/bridge";
 import { tr } from "../../lib/i18n";
-import { Icon } from "../ui/Icon";
+import { labelOf, useFaces } from "../../lib/files/people";
+import { FacePile } from "../team/PersonFace";
 
 type OpenFile = { path: string; people: string[] };
 type Changed = { serverId: string; path: string; people: string[] };
 
 const EVERY_MS = 30_000;
+let lastTold: Promise<unknown> = Promise.resolve();
 
-export function personLabel(name: string): string {
-  return name === "host" ? tr("the host") : name;
+function tellEditing(serverId: string, path: string, closed: boolean): Promise<OpenFile[]> {
+  const told = lastTold.then(() => call<OpenFile[]>(onMonolink ? "__editing" : "file_editing", { id: serverId, path, closed }));
+  lastTold = told.catch(() => {});
+  return told;
 }
 
-export function editingLine(people: string[], me: string): string | null {
+export function editingLine(people: string[], me: string, label: (who: string) => string = labelOf): string | null {
   const others = people.filter((one) => one !== me);
   if (!others.length) return null;
-  if (others.length === 1) return tr("{0} is editing", [personLabel(others[0])]);
-  return tr("{0} and {1, plural, one {# more} other {# more}} are editing", [personLabel(others[0]), others.length - 1]);
+  if (others.length === 1) return tr("{0} is editing", [label(others[0])]);
+  return tr("{0} and {1, plural, one {# more} other {# more}} are editing", [label(others[0]), others.length - 1]);
 }
 
 export function cleanPath(path: string): string {
@@ -94,7 +98,7 @@ export function EditingChip({ serverId, path }: { serverId: string; path: string
     if ((onWeb && !onMonolink) || !path) return;
     let gone = false;
     const tell = (closed: boolean) =>
-      (onMonolink ? call<OpenFile[]>("__editing", { id: serverId, path, closed }) : call<OpenFile[]>("file_editing", { id: serverId, path, closed })).then(
+      tellEditing(serverId, path, closed).then(
         (open) => {
           if (!gone && !closed) setPeople(open.find((one) => one.path === cleanPath(path))?.people ?? []);
         },
@@ -118,11 +122,14 @@ export function EditingChip({ serverId, path }: { serverId: string; path: string
     };
   }, [serverId, path]);
 
-  const line = editingLine(people, me);
+  const faces = useFaces(serverId, people.length);
+  const label = (who: string) => labelOf(who, faces.get(who));
+  const line = editingLine(people, me, label);
   if (!line) return null;
+  const others = people.filter((one) => one !== me);
   return (
-    <span className="chip subtle editing-chip" role="status" data-tip={people.filter((one) => one !== me).map(personLabel).join(", ")}>
-      <Icon name="users" />
+    <span className="chip subtle editing-chip" role="status" data-tip={others.map(label).join(", ")}>
+      <FacePile serverId={serverId} people={others} />
       {line}
     </span>
   );

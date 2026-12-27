@@ -296,6 +296,12 @@ fn serve_one(
             serde_json::to_value(tauri::async_runtime::block_on(crate::proposal_texts_of(app, id, proposal))?)
                 .map_err(|error| error.to_string())
         }
+        "__team_faces" => {
+            if !servers.iter().any(|one| one == id) {
+                return Err("You don't have permission for this server.".into());
+            }
+            Ok(json!(tauri::async_runtime::block_on(team_faces(app, id))))
+        }
         "__team_people" => {
             if !servers.iter().any(|one| one == id) {
                 return Err("You don't have permission for this server.".into());
@@ -671,40 +677,75 @@ fn download_part(grant: &Grant, body: &Value) -> Result<Value, String> {
     Ok(json!({ "data": base64::engine::general_purpose::STANDARD.encode(piece) }))
 }
 
-pub async fn team_people(app: &AppHandle, instance: &str) -> Vec<String> {
-    type People = Mutex<HashMap<String, (Instant, Vec<String>)>>;
-    static CACHE: OnceLock<People> = OnceLock::new();
-    let teams: Vec<String> =
-        links(app).into_iter().filter(|one| one.servers.iter().any(|server| server.instance == instance)).map(|one| one.team).collect();
-    let mut out = Vec::new();
-    for team in teams {
-        let cached = CACHE
-            .get_or_init(Default::default)
-            .locked()
-            .get(&team)
-            .filter(|(at, _)| at.elapsed() < Duration::from_secs(60))
-            .map(|(_, list)| list.clone());
-        let list = match cached {
-            Some(list) => list,
-            None => {
-                let Ok(answer) = crate::monolink::account::api(app, "GET", &format!("/v2/teams/{team}"), None).await else { continue };
-                let list: Vec<String> = answer["members"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|one| one["handle"].as_str())
-                    .map(|handle| format!("@{handle}"))
-                    .collect();
-                CACHE.get_or_init(Default::default).locked().insert(team.clone(), (Instant::now(), list.clone()));
-                list
-            }
-        };
-        for one in list {
-            if !out.contains(&one) {
-                out.push(one);
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Face {
+    pub who: String,
+    pub handle: String,
+    pub avatar: Option<String>,
+}
+
+#[derive(Clone, Default)]
+struct TeamLook {
+    faces: Vec<Face>,
+    hosts: HashMap<String, String>,
+}
+
+fn look_of(answer: &Value) -> TeamLook {
+    let list = |key: &str| answer[key].as_array().cloned().unwrap_or_default();
+    let faces = list("members")
+        .iter()
+        .filter_map(|one| {
+            let handle = one["handle"].as_str()?;
+            Some(Face {
+                who: format!("@{handle}"),
+                handle: handle.into(),
+                avatar: one["avatar"].as_str().filter(|link| link.starts_with("https://")).map(Into::into),
+            })
+        })
+        .collect();
+    let hosts =
+        list("servers").iter().filter_map(|one| Some((one["id"].as_str()?.to_string(), one["host"].as_str()?.to_string()))).collect();
+    TeamLook { faces, hosts }
+}
+
+async fn team_look(app: &AppHandle, team: &str) -> Option<TeamLook> {
+    static CACHE: OnceLock<Mutex<HashMap<String, (Instant, TeamLook)>>> = OnceLock::new();
+    let cached = CACHE
+        .get_or_init(Default::default)
+        .locked()
+        .get(team)
+        .filter(|(at, _)| at.elapsed() < Duration::from_secs(60))
+        .map(|(_, look)| look.clone());
+    if cached.is_some() {
+        return cached;
+    }
+    let answer = crate::monolink::account::api(app, "GET", &format!("/v2/teams/{team}"), None).await.ok()?;
+    let look = look_of(&answer);
+    CACHE.get_or_init(Default::default).locked().insert(team.to_string(), (Instant::now(), look.clone()));
+    Some(look)
+}
+
+pub async fn team_faces(app: &AppHandle, instance: &str) -> Vec<Face> {
+    let mut out: Vec<Face> = Vec::new();
+    for link in links(app) {
+        let Some(server) = link.servers.iter().find(|one| one.instance == instance) else { continue };
+        let Some(look) = team_look(app, &link.team).await else { continue };
+        let host = look.hosts.get(&server.id).and_then(|handle| look.faces.iter().find(|one| one.handle == *handle));
+        if let Some(host) = host.filter(|_| !out.iter().any(|one| one.who == "host")) {
+            out.push(Face { who: "host".into(), ..host.clone() });
+        }
+        for face in look.faces {
+            if !out.iter().any(|one| one.who == face.who) {
+                out.push(face);
             }
         }
     }
+    out
+}
+
+pub async fn team_people(app: &AppHandle, instance: &str) -> Vec<String> {
+    let mut out: Vec<String> = team_faces(app, instance).await.into_iter().filter(|one| one.who != "host").map(|one| one.who).collect();
     out.sort();
     out
 }
@@ -779,6 +820,18 @@ pub fn report(app: &AppHandle, instance: &str, kind: &'static str, data: Value) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_faces_and_hosts_from_a_team() {
+        let look = look_of(&json!({
+            "members": [{ "handle": "amy", "avatar": "https://cdn.example/a.png" }, { "handle": "bob", "avatar": null }, { "handle": "eve", "avatar": "http://x/y.png" }],
+            "servers": [{ "id": "s1", "host": "amy" }, { "id": "s2", "host": null }],
+        }));
+        let avatars: Vec<_> = look.faces.iter().map(|one| (one.who.as_str(), one.avatar.as_deref())).collect();
+        assert_eq!(avatars, [("@amy", Some("https://cdn.example/a.png")), ("@bob", None), ("@eve", None)]);
+        assert_eq!(look.hosts.get("s1").map(String::as_str), Some("amy"));
+        assert_eq!(look.hosts.len(), 1);
+    }
 
     #[test]
     fn names_added_plugins_from_log_entries() {

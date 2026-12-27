@@ -567,6 +567,7 @@ pub(crate) fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             storage_save_copy,
             copy_between_servers,
             memo_people,
+            team_faces,
             agent_update_todo,
             file_editing,
             live_file,
@@ -621,13 +622,18 @@ pub(crate) fn export_bindings(path: &std::path::Path) -> Result<(), String> {
 }
 
 pub(crate) fn export_bindings_here(path: &std::path::Path) -> Result<(), String> {
-    specta_builder().export(specta_typescript::Typescript::default().header(""), path).map_err(|error| error.to_string())?;
-    let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let fresh = std::env::temp_dir().join(format!("monolab-bindings-{}.ts", std::process::id()));
+    specta_builder().export(specta_typescript::Typescript::default().header(""), &fresh).map_err(|error| error.to_string())?;
+    let text = fs::read_to_string(&fresh).map_err(|error| error.to_string())?;
+    let _ = fs::remove_file(&fresh);
     let from = "import { invoke as __TAURI_INVOKE } from \"@tauri-apps/api/core\";";
     if !text.contains(from) {
         return Err("The bindings have no invoke import line — did tauri-specta change?".into());
     }
     let text = strip_comments(&text.replace(from, "import { call as __TAURI_INVOKE } from \"./bridge\";"));
+    if fs::read_to_string(path).is_ok_and(|old| old.replace("\r\n", "\n") == text) {
+        return Ok(());
+    }
     fs::write(path, text).map_err(|error| error.to_string())
 }
 

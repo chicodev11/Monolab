@@ -119,9 +119,7 @@
 .ft-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ft-editing { display: inline-flex; flex: none; align-items: center; gap: 2px; margin-left: auto; padding-left: 8px; color: var(--text-2); }
 .ft-sub + .ft-editing { margin-left: 0; }
-.ft-editing svg { width: 13px; height: 13px; }
-.ft-editing small { font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
-.ft-editing.inside { color: var(--text-4); }
+.ft-editing.inside { opacity: 0.6; }
 .ft-sub { flex: 0 1 auto; min-width: 0; margin-left: auto; padding-left: 8px; overflow: hidden; color: var(--text-4); font-size: var(--fs-label); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .ft-main > .ide-dot { margin-left: auto; }
 .ft-note { padding: 4px 8px 4px calc(24px + var(--depth, 0) * 16px); color: var(--text-3); font-size: var(--fs-body); }

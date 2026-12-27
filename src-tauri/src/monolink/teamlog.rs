@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager};
 
 const FOLDER: &str = "team-log";
 
-const QUIET: &[&str] = &["__events", "__whoami", "__upload_part", "__presence", "__editing", "__live", "__download_part"];
+const QUIET: &[&str] = &["__events", "__whoami", "__upload_part", "__presence", "__editing", "__live", "__download_part", "__team_faces"];
 
 const SECRET: &[&str] = &["password", "secret", "token", "apiKey", "api_key", "privateKey", "pin", "data", "bytes"];
 

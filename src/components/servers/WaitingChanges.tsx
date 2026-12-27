@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { WaitingAddon } from "../../app/shared";
 import { tr } from "../../lib/i18n";
 import { date } from "../../lib/format";
@@ -19,13 +20,16 @@ function whatHappens(one: WaitingAddon) {
 }
 
 export function WaitingChanges({ waiting, onCancel, onRestart }: { waiting: WaitingAddon[]; onCancel: (one: WaitingAddon) => void; onRestart?: () => void }) {
+  const [open, setOpen] = useState(false);
   if (!waiting.length) return null;
   return (
     <div className="addon-waiting">
       <div className="addon-waiting-head">
-        <Icon name="refresh" />
-        <strong>{tr("Applied on restart")}</strong>
-        <span className="live-spacer" />
+        <button type="button" className="addon-waiting-fold" aria-expanded={open} onClick={() => setOpen((now) => !now)}>
+          <Icon name="chevron" />
+          <strong>{tr("Applied on restart")}</strong>
+          {!open && <span className="muted">{waiting.map(waitingName).join(", ")}</span>}
+        </button>
         {onRestart && (
           <button className="button small" onClick={onRestart}>
             <Icon name="restart" />
@@ -33,6 +37,7 @@ export function WaitingChanges({ waiting, onCancel, onRestart }: { waiting: Wait
           </button>
         )}
       </div>
+      {open && (
       <List variant="plain" density="compact">
         {waiting.map((one) => (
           <ListRow
@@ -47,6 +52,7 @@ export function WaitingChanges({ waiting, onCancel, onRestart }: { waiting: Wait
           />
         ))}
       </List>
+      )}
     </div>
   );
 }

@@ -693,6 +693,7 @@ export const commands = {
 	storageSaveCopy: (team: string, item: string, version: number, target: string) => __TAURI_INVOKE<null>("storage_save_copy", { team, item, version, target }),
 	copyBetweenServers: (from: string, to: string, paths: string[]) => __TAURI_INVOKE<number>("copy_between_servers", { from, to, paths }),
 	memoPeople: (id: string) => __TAURI_INVOKE<string[]>("memo_people", { id }),
+	teamFaces: (id: string) => __TAURI_INVOKE<Face[]>("team_faces", { id }),
 	agentUpdateTodo: (id: string, action: string, todo: string | null, text: string | null, status: string | null, assignee: string | null) => __TAURI_INVOKE<string>("agent_update_todo", { id, action, todo, text, status, assignee }),
 	fileEditing: (id: string, path: string, closed: boolean) => __TAURI_INVOKE<OpenFile[]>("file_editing", { id, path, closed }),
 	liveFile: (id: string, path: string, op: string, body: string) => __TAURI_INVOKE<string>("live_file", { id, path, op, body }),
@@ -966,7 +967,6 @@ export type AppSettings = {
 	discordPresence?: boolean,
 	updateChannel?: string,
 	anonymousStats?: boolean,
-	statsNoticeSeen?: boolean,
 	keepAwake?: string,
 	agentCrash?: boolean,
 	agentMorning?: string,
@@ -1645,6 +1645,12 @@ export type ExtShape = {
 	width: number,
 	label: string,
 	info: ([string, string])[],
+};
+
+export type Face = {
+	who: string,
+	handle: string,
+	avatar: string | null,
 };
 
 export type FetchedMods = {

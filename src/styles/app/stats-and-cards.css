@@ -154,4 +154,5 @@
 .row-bar.shown:hover { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .row-bar.shown { transition: none; } }
 :is(.addon-list > .addon-head, .sftp-row.sftp-head, .cmp-row.cmp-head) { animation: mx-stuck linear both; animation-timeline: scroll(nearest y); animation-range: 0 12px; }
-.addon-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(min(540px, 100%), 34%), 1fr)); align-content: start; gap: 8px; }
+@keyframes mx-square { to { border-top-left-radius: 0; border-top-right-radius: 0; } }
+.addon-list { animation: mx-square linear both; animation-timeline: scroll(self y); animation-range: 0 12px; }

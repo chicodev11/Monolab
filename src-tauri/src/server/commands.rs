@@ -165,6 +165,12 @@ pub(crate) async fn memo_people(app: AppHandle, id: String) -> Vec<String> {
     monolink::team::team_people(&app, &id).await
 }
 
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn team_faces(app: AppHandle, id: String) -> Vec<monolink::team::Face> {
+    monolink::team::team_faces(&app, &id).await
+}
+
 pub(crate) fn memo_image_path(app: &AppHandle, id: &str, name: &str) -> Result<PathBuf, String> {
     instance_by_id(app, id)?;
     let fine = !name.is_empty()

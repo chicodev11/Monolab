@@ -44,9 +44,10 @@
 .bk-child { padding-left: calc(var(--list-pad) + 24px); }
 .bk-more { min-height: 36px; font-size: var(--fs-label); }
 
-.addon-list > :is(.addon-head, .addon-cut, .addon-none) { grid-column: 1 / -1; }
-.addon-list > .addon-head { position: sticky; top: 0; z-index: 2; min-height: 44px; padding: 2px var(--list-pad); border-radius: var(--r-md); color: var(--text-3); font-size: var(--fs-card); background: var(--panel); }
+.addon-list > .addon-head { position: sticky; top: 0; z-index: 2; min-height: 48px; padding: 2px var(--list-pad); border-bottom: 1px solid var(--line-soft); border-radius: 0; color: var(--text-3); font-size: var(--fs-card); background: var(--panel-2); }
 .addon-list .list-lead { gap: 12px; }
+.app-shell.wb .addon-list .addon-icon-space { width: 0; margin-left: -12px; }
+.addon-head-tasks { width: 100%; text-align: right; }
 .addon-row.off .list-title,
 .addon-row.off .addon-icon { opacity: 0.55; }
 .addon-row .list-sub .warn { color: var(--warn); }
@@ -56,7 +57,8 @@
 .addon-list .list-actions .icon-button { width: 34px; height: 34px; color: var(--text-2); }
 .addon-list .list-actions .icon-button.danger:hover { color: var(--danger); }
 .addon-list .list-actions .switch { margin: 0 4px; }
-.addon-cut { border-radius: var(--r-lg); }
+.addon-head .list-meta { color: inherit; font-size: inherit; }
+.addon-cut { border-top: 1px solid var(--line-soft); background: var(--panel); }
 .addon-cut > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 var(--list-pad); border: 0; background: transparent; color: var(--text-2); font: 500 var(--fs-card) var(--sans); text-align: left; cursor: pointer; }
 .addon-cut > button:hover { color: var(--text); }
 .addon-cut > button svg { width: 18px; height: 18px; rotate: -90deg; transition: rotate var(--fast); }
