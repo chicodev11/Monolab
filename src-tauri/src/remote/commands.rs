@@ -499,8 +499,7 @@ pub(crate) async fn move_instance_to_host(
         instances.retain(|saved| saved.id != id);
         save_instances(&app, &instances)?;
     }
-    let root = managed_servers_root(&app)?;
-    if local.starts_with(&root) && local != root {
+    if inside_any(&instance.path, &app_server_homes(&app)) {
         let _ = fs::remove_dir_all(&local);
     }
     Ok(moved)

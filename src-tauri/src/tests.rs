@@ -438,6 +438,15 @@ fn relabels_servers_registered_before_the_sniffer() {
 }
 
 #[test]
+fn waiting_mods_are_named_without_the_file_ending() {
+    for file in ["beta-2.3.jar", "beta-2.3.jar.disabled", "beta-2.3.wasm.deactivated"] {
+        assert_eq!(super::plain_title(file), "beta-2.3");
+    }
+    assert_eq!(super::port_in("#x\nquery.port=1\nserver-port = 25641\n"), Some(25641));
+    assert_eq!(super::port_in("server-port=\n"), None);
+}
+
+#[test]
 fn the_shown_port_follows_the_file() {
     let root = std::env::temp_dir().join(format!("monolab-port-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();

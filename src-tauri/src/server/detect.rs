@@ -181,15 +181,14 @@ pub(crate) fn port_from_properties(instance: &ServerInstance) -> u16 {
         }
     }
     let properties = Path::new(&instance.path).join("server.properties");
-    fs::read_to_string(properties)
-        .ok()
-        .and_then(|text| {
-            text.lines().find_map(|line| {
-                let (key, value) = line.trim().split_once('=')?;
-                (key.trim() == "server-port").then(|| value.trim().parse::<u16>().ok()).flatten()
-            })
-        })
-        .unwrap_or(instance.port)
+    fs::read_to_string(properties).ok().and_then(|text| port_in(&text)).unwrap_or(instance.port)
+}
+
+pub(crate) fn port_in(properties: &str) -> Option<u16> {
+    properties.lines().find_map(|line| {
+        let (key, value) = line.trim().split_once('=')?;
+        (key.trim() == "server-port").then(|| value.trim().parse::<u16>().ok()).flatten()
+    })
 }
 
 pub(crate) fn needs_args_file(instance: &ServerInstance) -> bool {

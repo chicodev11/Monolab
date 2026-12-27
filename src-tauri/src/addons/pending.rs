@@ -200,10 +200,15 @@ pub(crate) fn serving(state: &AppState, id: &str) -> bool {
 pub(crate) fn title_of(path: &Path, file_name: &str) -> String {
     let (_, title, version) = addons::jar_identity(path);
     if version.is_empty() {
-        file_name.into()
+        plain_title(file_name)
     } else {
         title
     }
+}
+
+pub(crate) fn plain_title(file_name: &str) -> String {
+    let name = [".disabled", ".deactivated"].iter().find_map(|end| file_name.strip_suffix(end)).unwrap_or(file_name);
+    name.strip_suffix(".jar").or_else(|| name.strip_suffix(".wasm")).unwrap_or(name).into()
 }
 
 pub(crate) fn wait_for_start(

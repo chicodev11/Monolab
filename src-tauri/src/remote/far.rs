@@ -59,8 +59,23 @@ pub(crate) async fn start_remote(app: &AppHandle, state: &AppState, instance: &S
         state.remote_starting.locked().remove(&id);
         return Err(error);
     }
+    keep_port(app, instance).await;
     record_audit(app, &id, "Server", "Start via SSH", &instance.path);
     Ok(())
+}
+
+async fn keep_port(app: &AppHandle, instance: &ServerInstance) {
+    let Some(port) = far_read(app, instance, "server.properties").await.ok().and_then(|text| port_in(&text)) else {
+        return;
+    };
+    let _store = lock_instance_store();
+    let Ok(mut list) = load_instances(app) else {
+        return;
+    };
+    if let Some(mine) = list.iter_mut().find(|one| one.id == instance.id && one.port != port) {
+        mine.port = port;
+        let _ = save_instances(app, &list);
+    }
 }
 
 async fn remote_line(app: &AppHandle, instance: &ServerInstance, script_line: &str) -> Result<String, String> {

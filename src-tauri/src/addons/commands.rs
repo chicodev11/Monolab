@@ -466,7 +466,7 @@ pub(crate) async fn delete_addon(
             let folder = if kind == "plugin" { "plugins" } else { "mods" };
             let name = plain_name(&file_name)?;
             if serving(&state, &id) {
-                return wait_for_start(&app, &id, files::pending::REMOVE, name, name, name);
+                return wait_for_start(&app, &id, files::pending::REMOVE, name, name, &plain_title(name));
             }
             remote::trash_path(&app, &instance.remote_host, &instance.path, &format!("{folder}/{name}")).await?;
             record_audit(&app, &id, "Mod", "Delete (SSH)", name);
@@ -512,7 +512,7 @@ pub(crate) async fn toggle_addon(
             let name = plain_name(&file_name)?;
             let to = if name.ends_with(".disabled") { name.trim_end_matches(".disabled").to_string() } else { format!("{name}.disabled") };
             if serving(&state, &id) {
-                wait_for_start(&app, &id, files::pending::TOGGLE, name, &to, name)?;
+                wait_for_start(&app, &id, files::pending::TOGGLE, name, &to, &plain_title(name))?;
                 return Ok(file_name);
             }
             remote::move_path(&app, &instance.remote_host, &instance.path, &format!("{folder}/{name}"), &format!("{folder}/{to}")).await?;
