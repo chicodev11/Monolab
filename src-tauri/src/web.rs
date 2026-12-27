@@ -5,6 +5,7 @@ pub mod invoke;
 pub mod tls;
 
 use crate::app::locks::LockExt;
+use crate::monolink::hide;
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{IpAddr, TcpListener, TcpStream},
@@ -270,7 +271,9 @@ fn serve<S: Read + Write>(app: &AppHandle, guard: &auth::Guard, stream: &mut S, 
                 return json(reader.get_mut(), 200, &body);
             }
             let value = api::events_for(&body, &who.servers);
-            return json(reader.get_mut(), 200, &api::without_console(value, &api::perms_for(app, &who)).to_string());
+            let value = api::without_console(value, &api::perms_for(app, &who));
+            let value = hide::answer("__events", Ok(value), || hide::masks(app)).unwrap_or_default();
+            return json(reader.get_mut(), 200, &value.to_string());
         }
         return reply(reader.get_mut(), 200, "text/html; charset=utf-8", &api::index());
     }
@@ -325,6 +328,9 @@ fn serve<S: Read + Write>(app: &AppHandle, guard: &auth::Guard, stream: &mut S, 
         let answer = tauri::async_runtime::block_on(crate::world::tiles::map_piece(app.clone(), kind, id, ask, body));
         return match answer {
             Ok(bytes) => reply(reader.get_mut(), 200, "application/octet-stream", &bytes),
+            Err(error) if !who.is_admin() => {
+                reply(reader.get_mut(), 500, "text/plain; charset=utf-8", hide::text(&error, &hide::masks(app)).as_bytes())
+            }
             Err(error) => reply(reader.get_mut(), 500, "text/plain; charset=utf-8", error.as_bytes()),
         };
     }
@@ -383,10 +389,13 @@ fn serve<S: Read + Write>(app: &AppHandle, guard: &auth::Guard, stream: &mut S, 
             let servers = crate::web_servers_of(app, command, &body);
             guard.touch(&session, servers.first().map(String::as_str).filter(|one| !one.is_empty()));
         }
+        let guest = who.as_ref().is_some_and(|one| !one.is_admin());
+        let body = if guest { hide::request(app, command, body) } else { body };
         let result = api::run(app, command, &body, who.as_ref());
         if let Some(who) = who.as_ref() {
             crate::monolink::teamlog::record(app, &who.name, &format!("web · {}", who.role), "", command, &body, &result);
         }
+        let result = if guest { hide::answer(command, result, || hide::masks(app)) } else { result };
         return match result {
             Ok(value) => json(reader.get_mut(), 200, &serde_json::json!({ "value": value }).to_string()),
             Err(error) => json(reader.get_mut(), 200, &serde_json::json!({ "error": error }).to_string()),
@@ -545,6 +554,9 @@ mod tests {
             body.split('"').skip(1).step_by(2).map(str::to_string).collect()
         };
         let free = list("ANY_SERVER");
+        for command in list("READS").into_iter().chain(list("WRITES")).chain(list("ADMINS")) {
+            assert!(lib.contains(&format!("\"{command}\"")), "{command} is allowed but never answered");
+        }
         for command in list("READS").into_iter().chain(list("WRITES")) {
             if free.contains(&command) {
                 continue;

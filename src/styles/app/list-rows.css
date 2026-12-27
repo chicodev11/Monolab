@@ -68,6 +68,8 @@
 .addon-waiting .list { margin-top: 4px; }
 @media (max-width: 760px) {
   .addon-list .list-meta { display: none; }
+  .addon-list.list-cols :is(.addon-row, .addon-head) { grid-template-columns: [lead] auto [main] minmax(0, 1fr) [meta] 0 [act] auto; }
+  .addon-row .list-actions > .icon-button:not(:last-child) { display: none; }
 }
 
 .tasks-page > .task-list { margin-top: 16px; }

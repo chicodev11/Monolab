@@ -314,6 +314,7 @@ body.dragging-card { cursor: grabbing; user-select: none; }
   padding: 8px 12px;
   border-radius: var(--r-sm);
 }
+@media (max-width: 480px) { .sc-tiles { flex-wrap: wrap; } .sc-tiles > div { padding: 8px; } }
 .sc-tiles span { color: var(--text-3); font-size: var(--fs-label); }
 .sc-tiles strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-title); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .sc-tiles .sc-uptime strong { font-size: var(--fs-card); white-space: nowrap; }
@@ -773,6 +774,7 @@ textarea:focus-visible { outline-offset: 2px; outline: none; box-shadow: none; b
 .instance-body:has(> .tool-content > .page-body) > .tool-content { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .instance-body:has(> .tool-content > .page-body) > .tool-content > :not(.page-body) { flex: none; }
 .tool-content > .page-body { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 16px; padding: 2px 6px 16px 0; overflow-y: auto; scrollbar-gutter: stable; margin-right: -16px; }
+@media (pointer: coarse) { .tool-content > .page-body { padding-right: 16px; scrollbar-gutter: auto; } }
 .tool-content > .page-body > * { flex: none; }
 .app-shell.wb .props-page .props-lock.page-body { gap: 12px; }
 .app-shell.wb .project-head { border: 0; background: var(--bg); }
