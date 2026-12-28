@@ -2051,6 +2051,68 @@ pub async fn swap_core(app: &AppHandle, host_id: &str, folder: &str, jar: &str, 
     Ok(previous)
 }
 
+const SWAP_PARTS: &str = r#"root=@ROOT@; in=@IN@; out=@OUT@
+parts() {
+  for one in libraries run.bat run.sh forge-*.jar neoforge-*.jar minecraft_server*.jar; do
+    case "$one" in *installer*) continue;; esac
+    if [ -e "$one" ]; then printf '%s\n' "$one"; fi
+  done
+}
+cd "$root" || exit 4
+old=$(parts)
+new=$(cd "$in" && parts)
+if [ -z "$old" ] || [ -z "$new" ]; then exit 5; fi
+mkdir -p "$out" || exit 4
+undo() {
+  printf '%s\n' "$new" | while IFS= read -r one; do
+    if [ ! -e "$in/$one" ] && [ -e "$one" ]; then mv "$one" "$in/$one"; fi
+  done
+  printf '%s\n' "$old" | while IFS= read -r one; do
+    if [ ! -e "$one" ] && [ -e "$out/$one" ]; then mv "$out/$one" "$one"; fi
+  done
+  exit 6
+}
+printf '%s\n' "$old" | while IFS= read -r one; do mv "$one" "$out/$one" || exit 1; done || undo
+printf '%s\n' "$new" | while IFS= read -r one; do mv "$in/$one" "$one" || exit 1; done || undo
+if [ ! -e user_jvm_args.txt ] && [ -f "$in/user_jvm_args.txt" ]; then cp "$in/user_jvm_args.txt" .; fi
+if [ -f run.sh ]; then chmod +x run.sh; fi
+rm -rf "$in""#;
+
+pub fn swap_parts_script(folder: &str, incoming: &str, outgoing: &str) -> String {
+    [("@ROOT@", folder), ("@IN@", incoming), ("@OUT@", outgoing)]
+        .iter()
+        .fold(SWAP_PARTS.to_string(), |text, (mark, path)| text.replace(mark, &quote(path)))
+}
+
+pub async fn swap_core_parts(app: &AppHandle, host_id: &str, folder: &str, incoming: &str, outgoing: &str) -> Result<(), String> {
+    let conn = connect(app, host_id).await?;
+    let done = conn.run_long(&swap_parts_script(folder.trim_end_matches('/'), incoming, outgoing)).await?;
+    match done.code {
+        0 => Ok(()),
+        5 => Err("The server jar to replace was not found.".into()),
+        _ => Err(format!("Could not swap in the new jar, so the old one was restored: {}", done.stderr.trim())),
+    }
+}
+
+pub async fn restore_core_parts(app: &AppHandle, host_id: &str, folder: &str, previous: &str, stamp: u64) -> Result<(), String> {
+    let vault = backup_vault(folder);
+    if !previous.strip_prefix(&format!("{vault}/previous-")).is_some_and(|rest| !rest.is_empty() && !rest.contains('/')) {
+        return Err("The previous jar path is malformed.".into());
+    }
+    let leaving = format!("{vault}/rollback-{stamp}");
+    swap_core_parts(app, host_id, folder, previous, &leaving).await?;
+    drop_core_parts(app, host_id, &[&leaving], "").await;
+    Ok(())
+}
+
+pub async fn drop_core_parts(app: &AppHandle, host_id: &str, full: &[&str], empty: &str) {
+    let Ok(conn) = connect(app, host_id).await else {
+        return;
+    };
+    let full: Vec<String> = full.iter().map(|one| quote(one)).collect();
+    let _ = conn.run_long(&format!("rm -rf {}; rmdir {} 2>/dev/null", full.join(" "), quote(empty))).await;
+}
+
 pub async fn restore_core(app: &AppHandle, host_id: &str, folder: &str, jar: &str, previous: &str, stamp: u64) -> Result<(), String> {
     let jar = jar.trim();
     if jar.is_empty() || jar.contains(['/', '\\']) {

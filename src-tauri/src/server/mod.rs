@@ -16,6 +16,7 @@ pub mod doctor;
 pub mod drive;
 pub mod events;
 pub mod history;
+pub mod installed_core;
 pub mod java;
 pub mod keeper;
 pub mod kinds;
