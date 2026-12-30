@@ -17,6 +17,7 @@ const HEIGHT = 430;
 const EDGE = 8;
 
 export function AgentPicker({
+  server = "",
   agent,
   models,
   model,
@@ -29,6 +30,7 @@ export function AgentPicker({
   onUltra,
   onAgent,
 }: {
+  server?: string;
   agent: string;
   models?: AgentModel[];
   model: string;
@@ -55,8 +57,8 @@ export function AgentPicker({
 
   useEffect(() => {
     if (!open && agent !== "codex") return;
-    void commands.codexModels().then(setCodex, () => setCodex([]));
-  }, [open, agent]);
+    void commands.codexModels(server).then(setCodex, () => setCodex([]));
+  }, [open, agent, server]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -109,7 +111,7 @@ export function AgentPicker({
 
   const version = open ? update.version || claudeVersion() : "";
   const names = useMemo(
-    () => new Map([["claude", "Claude"], ["codex", "Codex"], ...others.map((one) => [`acp:${one.id}`, one.name] as [string, string])]),
+    () => new Map([["claude", "Claude"], ["codex", "Codex"], ...others.map((one) => [`acp:${one.id}`, one.name === "Codex" ? "Codex (ACP)" : one.name] as [string, string])]),
     [others],
   );
   const rowsOf = (one: string): Row[] => {
@@ -131,8 +133,9 @@ export function AgentPicker({
   const locked = rows.filter((row) => row.off);
   const free = rows.filter((row) => !row.off);
   const label = rowsOf(agent).find((row) => row.value === model)?.label ?? (model || names.get(agent) || "");
-  const thinks = agent === "claude" && effort !== undefined && takesEffort(model);
-  const step = effortStep(effort ?? "default", model);
+  const levels = agent === "codex" ? (model === "default" ? codex[0] : codex.find((one) => one.slug === model))?.efforts ?? [] : EFFORTS;
+  const thinks = effort !== undefined && (agent === "codex" ? levels.length > 1 : agent === "claude" && takesEffort(model));
+  const step = agent === "codex" ? Math.max(0, levels.indexOf(effort ?? "")) : effortStep(effort ?? "default", model);
 
   const choose = (row: Row) => {
     setOpen(false);
@@ -252,20 +255,20 @@ export function AgentPicker({
             {thinks && onEffort && (
               <div className="agent-picker-effort">
                 <strong>{effortName(effort)}</strong>
-                <span className="agent-picker-track" style={{ "--at": step / (EFFORTS.length - 1) } as CSSProperties}>
-                {EFFORTS.map((one) => <i key={one} />)}
+                <span className="agent-picker-track" style={{ "--at": step / (levels.length - 1) } as CSSProperties}>
+                {levels.map((one) => <i key={one} />)}
                 <input
                   type="range"
                   min={0}
-                  max={EFFORTS.length - 1}
+                  max={levels.length - 1}
                   step={1}
                   value={step}
                   aria-label={tr("Effort")}
-                  aria-valuetext={effortName(EFFORTS[step])}
-                  onChange={(event) => onEffort(EFFORTS[Number(event.target.value)])}
+                  aria-valuetext={effortName(levels[step])}
+                  onChange={(event) => onEffort(levels[Number(event.target.value)])}
                 />
                 </span>
-                <button type="button" disabled={effort === "default"} data-tip={tr("What Claude Code picks for the model")} onClick={() => onEffort("default")}>
+                <button type="button" disabled={effort === "default"} data-tip={agent === "codex" ? tr("Default") : tr("What Claude Code picks for the model")} onClick={() => onEffort("default")}>
                   {tr("Default")}
                 </button>
               </div>

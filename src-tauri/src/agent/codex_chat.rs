@@ -19,6 +19,11 @@ struct Session {
     mode: String,
     model: String,
     turn: Option<Child>,
+    account: String,
+    session: String,
+    effort: String,
+    pipe: Option<std::process::ChildStdin>,
+    pending: HashMap<String, (Value, String)>,
 }
 
 fn sessions() -> &'static Mutex<HashMap<String, Session>> {
@@ -64,16 +69,94 @@ pub fn find_codex(app: &AppHandle) -> Option<PathBuf> {
     None
 }
 
-fn codex_home(app: &AppHandle) -> Option<PathBuf> {
-    let dir = app.path().monolab_data_dir().ok()?.join("codex");
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir)
+use super::claude_accounts::{ClaudeAccount, ClaudeAccounts};
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+struct Profiles {
+    names: std::collections::BTreeMap<String, String>,
+    servers: HashMap<String, String>,
 }
 
-fn with_home(app: &AppHandle, command: &mut std::process::Command) {
-    if let Some(dir) = codex_home(app) {
-        command.env("CODEX_HOME", dir);
+fn profiles(app: &AppHandle) -> Profiles {
+    store_file(app, "codex-accounts.json").map(|file| crate::app::store::read_or_default(&file)).unwrap_or_default()
+}
+
+fn current(app: &AppHandle, server: &str) -> String {
+    profiles(app).servers.remove(server).unwrap_or_else(|| "default".into())
+}
+
+fn home(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    let root = app.path().monolab_data_dir().map_err(|e| e.to_string())?;
+    let dir = if id == "default" {
+        root.join("codex")
+    } else if id.starts_with("acct") && id[4..].bytes().all(|b| b.is_ascii_digit()) {
+        root.join("codex-accounts").join(id)
+    } else {
+        return Err("That account wasn't found.".into());
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+pub fn accounts(app: &AppHandle, server: &str, action: &str, id: &str, name: &str) -> Result<ClaudeAccounts, String> {
+    static GUARD: Mutex<()> = Mutex::new(());
+    let _guard = GUARD.locked();
+    let mut data = profiles(app);
+    if !matches!(action, "list" | "add") && id != "default" && !data.names.contains_key(id) {
+        return Err("That account wasn't found.".into());
     }
+    match action {
+        "list" => {}
+        "add" | "rename" => {
+            let name = name.trim();
+            if name.is_empty() || name.chars().count() > 40 {
+                return Err("Account names must be 1–40 characters.".into());
+            }
+            let key = if action == "add" {
+                format!("acct{}", stamp())
+            } else if id != "default" {
+                id.to_owned()
+            } else {
+                return Err("That account wasn't found.".into());
+            };
+            data.names.insert(key, name.into());
+        }
+        "use" => {
+            data.servers.insert(server.into(), id.into());
+        }
+        "logout" | "remove" => {
+            if action == "remove" && id == "default" {
+                return Err("The default account can't be deleted.".into());
+            }
+            if sessions().locked().values().any(|one| one.account == id && one.turn.is_some()) {
+                return Err("Codex is still answering. Send it when it finishes.".into());
+            }
+            let auth = home(app, id)?.join("auth.json");
+            if auth.is_file() {
+                std::fs::remove_file(auth).map_err(|e| format!("Could not sign out: {e}"))?;
+            }
+            if action == "remove" {
+                data.names.remove(id);
+                data.servers.retain(|_, v| v != id);
+            }
+        }
+        _ => return Err("That account wasn't found.".into()),
+    }
+    if action != "list" {
+        crate::app::store::write(&store_file(app, "codex-accounts.json")?, &serde_json::to_string(&data).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+    }
+    let current = data.servers.remove(server).unwrap_or_else(|| "default".into());
+    let mut accounts = Vec::new();
+    for (id, name) in std::iter::once(("default".to_string(), "Default account".to_string())).chain(data.names) {
+        let auth = home(app, &id)?.join("auth.json");
+        let (email, plan) = std::fs::read_to_string(&auth).map(|text| account_of(&text)).unwrap_or_default();
+        accounts.push(ClaudeAccount { id, name, logged_in: auth.is_file(), email, plan, display_name: String::new() });
+    }
+    Ok(ClaudeAccounts { accounts, current })
+}
+
+fn stamp() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos()
 }
 
 #[derive(Clone, Debug, serde::Serialize, specta::Type)]
@@ -82,10 +165,12 @@ pub struct CodexModel {
     pub slug: String,
     pub name: String,
     pub description: String,
+    pub efforts: Vec<String>,
 }
 
-pub fn models(app: &AppHandle) -> Vec<CodexModel> {
-    let Some(text) = codex_home(app).and_then(|dir| std::fs::read_to_string(dir.join("models_cache.json")).ok()) else {
+pub fn models(app: &AppHandle, server: &str) -> Vec<CodexModel> {
+    let Some(text) = home(app, &current(app, server)).ok().and_then(|dir| std::fs::read_to_string(dir.join("models_cache.json")).ok())
+    else {
         return Vec::new();
     };
     let Ok(doc) = serde_json::from_str::<Value>(&text) else { return Vec::new() };
@@ -102,6 +187,14 @@ pub fn models(app: &AppHandle) -> Vec<CodexModel> {
                 CodexModel {
                     name: one.get("display_name").and_then(Value::as_str).unwrap_or(&slug).to_string(),
                     description: one.get("description").and_then(Value::as_str).unwrap_or("").to_string(),
+                    efforts: one["supported_reasoning_levels"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|v| v["effort"].as_str())
+                        .filter(|v| matches!(*v, "low" | "medium" | "high" | "xhigh"))
+                        .map(str::to_owned)
+                        .collect(),
                     slug,
                 },
             ))
@@ -111,28 +204,28 @@ pub fn models(app: &AppHandle) -> Vec<CodexModel> {
     list.into_iter().map(|one| one.1).collect()
 }
 
-fn configured_model(app: &AppHandle) -> Option<String> {
-    let text = std::fs::read_to_string(codex_home(app)?.join("config.toml")).ok()?;
+fn configured_model(app: &AppHandle, server: &str) -> Option<String> {
+    let text = std::fs::read_to_string(home(app, &current(app, server)).ok()?.join("config.toml")).ok()?;
     text.lines().map(str::trim).take_while(|line| !line.starts_with('[')).find_map(|line| {
         let (key, value) = line.split_once('=')?;
         (key.trim() == "model").then(|| value.trim().trim_matches(['"', '\'']).to_string())
     })
 }
 
-fn usable_model(app: &AppHandle, chosen: &str) -> String {
+fn usable_model(app: &AppHandle, server: &str, chosen: &str) -> String {
     if !chosen.is_empty() {
         return chosen.to_string();
     }
-    let list = models(app);
-    match (configured_model(app), list.first()) {
+    let list = models(app, server);
+    match (configured_model(app, server), list.first()) {
         (Some(set), _) if list.iter().any(|one| one.slug == set) => String::new(),
         (_, Some(best)) => best.slug.clone(),
         _ => String::new(),
     }
 }
 
-pub fn logged_in(app: &AppHandle) -> bool {
-    codex_home(app).is_some_and(|dir| dir.join("auth.json").is_file())
+pub fn logged_in(app: &AppHandle, server: &str) -> bool {
+    home(app, &current(app, server)).ok().is_some_and(|dir| dir.join("auth.json").is_file())
 }
 
 pub fn account_of(text: &str) -> (String, String) {
@@ -148,8 +241,12 @@ pub fn account_of(text: &str) -> (String, String) {
     (email, plan)
 }
 
-pub fn account(app: &AppHandle) -> (String, String) {
-    codex_home(app).and_then(|dir| std::fs::read_to_string(dir.join("auth.json")).ok()).map(|text| account_of(&text)).unwrap_or_default()
+pub fn account(app: &AppHandle, server: &str) -> (String, String) {
+    home(app, &current(app, server))
+        .ok()
+        .and_then(|dir| std::fs::read_to_string(dir.join("auth.json")).ok())
+        .map(|text| account_of(&text))
+        .unwrap_or_default()
 }
 
 fn command_for(program: &Path) -> std::process::Command {
@@ -162,14 +259,15 @@ fn command_for(program: &Path) -> std::process::Command {
     }
 }
 
-pub fn login(app: &AppHandle) -> Result<(), String> {
+pub fn login(app: &AppHandle, id: &str) -> Result<(), String> {
     let codex = find_codex(app).ok_or("Codex is not installed on this computer. Install it as shown, then try again.")?;
     let mut command = command_for(&codex);
-    with_home(app, &mut command);
-    command.arg("login");
-    let before = codex_home(app).and_then(|dir| dir.join("auth.json").metadata().ok()?.modified().ok());
+    let dir = home(app, id)?;
+    command.env("CODEX_HOME", &dir).arg("login");
+    let modified = || dir.join("auth.json").metadata().ok()?.modified().ok();
+    let before = modified();
     crate::agent::claude_accounts::drive_login(app, command, &|| {
-        let now = codex_home(app).and_then(|dir| dir.join("auth.json").metadata().ok()?.modified().ok());
+        let now = modified();
         now.is_some() && now != before
     })
 }
@@ -187,6 +285,8 @@ fn threads(app: &AppHandle) -> HashMap<String, String> {
 }
 
 fn set_thread(app: &AppHandle, server: &str, thread: Option<&str>) {
+    static GUARD: Mutex<()> = Mutex::new(());
+    let _guard = GUARD.locked();
     let mut all = threads(app);
     match thread {
         Some(one) => all.insert(server.to_string(), one.to_string()),
@@ -197,12 +297,27 @@ fn set_thread(app: &AppHandle, server: &str, thread: Option<&str>) {
     }
 }
 
-fn transcript(app: &AppHandle, server: &str) -> Result<PathBuf, String> {
-    Ok(crate::instance_data_dir(app, server)?.join("codex-chat.jsonl"))
+fn valid(session: &str) -> bool {
+    session == "codex"
+        || session.strip_prefix("codex:").is_some_and(|id| id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
+}
+fn thread_key(server: &str, session: &str) -> String {
+    if session == "codex" {
+        server.to_owned()
+    } else {
+        format!("{server}/{session}")
+    }
+}
+fn transcript(app: &AppHandle, server: &str, session: &str) -> Result<PathBuf, String> {
+    if !valid(session) {
+        return Err("The conversation has ended. Please open it again.".into());
+    }
+    let dir = crate::instance_data_dir(app, server)?;
+    Ok(if session == "codex" { dir.join("codex-chat.jsonl") } else { dir.join(format!("codex-chat-{}.jsonl", &session[6..])) })
 }
 
-fn remember(app: &AppHandle, server: &str, line: &str) {
-    let Ok(file) = transcript(app, server) else { return };
+fn remember(app: &AppHandle, server: &str, session: &str, line: &str) {
+    let Ok(file) = transcript(app, server, session) else { return };
     if let Some(parent) = file.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -232,28 +347,48 @@ fn model_name(model: &str) -> Result<String, String> {
     }
 }
 
-pub fn state(server: &str) -> ChatState {
+pub fn state(server: &str, session: &str) -> ChatState {
     let all = sessions().locked();
-    let id = all.iter().find(|(_, one)| one.server == server).map(|(id, _)| id.clone()).unwrap_or_default();
-    ChatState { id, ..Default::default() }
+    let Some((id, one)) = all.iter().find(|(_, one)| one.server == server && one.session == session) else { return ChatState::default() };
+    let mut pending = Vec::new();
+    if one.turn.is_some() {
+        pending.push(json!({"type":"system","subtype":"init","session_id":session}).to_string());
+    }
+    pending.extend(one.pending.values().map(|(_, line)| line.clone()));
+    ChatState { id: id.clone(), session: session.into(), pending, ..Default::default() }
 }
 
-pub fn open(app: &AppHandle, server: &str, fresh: bool, mode: &str, model: &str) -> Result<String, String> {
+pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &str, effort: &str) -> Result<String, String> {
     sandbox(mode)?;
+    transcript(app, server, session)?;
     let model = model_name(model)?;
-    find_codex(app).ok_or("Codex is not installed on this computer. Install it as shown, then try again.")?;
     claude_agent::workspace(app, server)?;
-    close_server(server);
-    crate::agent::claude_chat::close_server(server);
-    if fresh {
-        set_thread(app, server, None);
-        if let Ok(file) = transcript(app, server) {
-            let _ = std::fs::remove_file(file);
-        }
+    let account = current(app, server);
+    let mut all = sessions().locked();
+    if let Some((id, _)) = all.iter().find(|(_, one)| one.server == server && one.session == session) {
+        return Ok(id.clone());
     }
-    let id = format!("codex{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|one| one.as_millis()).unwrap_or(0));
-    sessions().locked().insert(id.clone(), Session { server: server.to_string(), mode: mode.to_string(), model, turn: None });
+    let id = format!("codex{}", stamp());
+    all.insert(
+        id.clone(),
+        Session {
+            server: server.into(),
+            session: session.into(),
+            account,
+            mode: mode.into(),
+            model,
+            effort: effort.into(),
+            turn: None,
+            pipe: None,
+            pending: HashMap::new(),
+        },
+    );
     Ok(id)
+}
+
+pub fn set_effort(id: &str, effort: &str) -> Result<(), String> {
+    sessions().locked().get_mut(id).ok_or("The conversation has ended. Please open it again.")?.effort = effort.into();
+    Ok(())
 }
 
 pub fn set_model(id: &str, model: &str) -> Result<(), String> {
@@ -302,112 +437,328 @@ fn prompt_parts(app: &AppHandle, server: &str, content: &Value) -> Result<(Strin
     Ok((words.join("\n"), images))
 }
 
+fn rpc(pipe: &mut impl Write, msg: Value) -> Result<(), String> {
+    writeln!(pipe, "{msg}").and_then(|_| pipe.flush()).map_err(|e| e.to_string())
+}
+fn initialize(pipe: &mut impl Write) -> Result<(), String> {
+    rpc(
+        pipe,
+        json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"monolab","title":"Monolab","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}}}),
+    )
+}
+fn ready(pipe: &mut impl Write) -> Result<(), String> {
+    rpc(pipe, json!({"method":"initialized"}))
+}
+fn launch(app: &AppHandle, account: &str) -> Result<std::process::Command, String> {
+    let codex = find_codex(app).ok_or("Codex is not installed on this computer. Install it as shown, then try again.")?;
+    let mut cmd = command_for(&codex);
+    cmd.env("CODEX_HOME", home(app, account)?).arg("app-server").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    Ok(cmd)
+}
+#[derive(Default, serde::Deserialize, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Limits {
+    primary: Option<Window>,
+    secondary: Option<Window>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Window {
+    used_percent: f64,
+    window_duration_mins: Option<i64>,
+    resets_at: Option<i64>,
+}
+
+pub fn limits(app: &AppHandle, server: &str) -> Result<Limits, String> {
+    let account = current(app, server);
+    if !home(app, &account)?.join("auth.json").is_file() {
+        return Ok(Limits::default());
+    }
+    let mut child = launch(app, &account)?.current_dir(home(app, &account)?).spawn().map_err(|e| e.to_string())?;
+    let mut pipe = child.stdin.take().ok_or("Could not read Codex output.")?;
+    let out = child.stdout.take().ok_or("Could not read Codex output.")?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        if initialize(&mut pipe).is_err() {
+            return;
+        }
+        for line in BufReader::new(out).lines().map_while(Result::ok) {
+            let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
+            if msg["id"] == 1 {
+                if ready(&mut pipe).and_then(|_| rpc(&mut pipe, json!({"id":2,"method":"account/rateLimits/read","params":{}}))).is_err() {
+                    break;
+                }
+            } else if msg["id"] == 2 {
+                let _ = tx.send(msg["result"]["rateLimits"].clone());
+                break;
+            }
+        }
+    });
+    let result = rx.recv_timeout(std::time::Duration::from_secs(12)).unwrap_or_default();
+    crate::kill_process_tree(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
+    Ok(serde_json::from_value(result).unwrap_or_default())
+}
+
+fn approval(msg: &Value, changes: &HashMap<String, Value>, key: &str) -> Option<Value> {
+    let p = &msg["params"];
+    let (tool, input) = match msg["method"].as_str()? {
+        "item/commandExecution/requestApproval" => {
+            ("Bash", json!({"command":p["command"],"cwd":p["cwd"],"network":p["networkApprovalContext"]}))
+        }
+        "item/fileChange/requestApproval" => ("Edit", json!({"changes":changes.get(p["itemId"].as_str()?), "grantRoot":p["grantRoot"]})),
+        "item/permissions/requestApproval" => ("Permissions", p["permissions"].clone()),
+        "mcpServer/elicitation/request" => ("MCP", p.clone()),
+        "item/tool/requestUserInput" => (
+            "AskUserQuestion",
+            json!({"questions":p["questions"].as_array()?.iter().map(|q|json!({"question":q["question"],"options":q["options"].as_array().cloned().unwrap_or_default()})).collect::<Vec<_>>() }),
+        ),
+        _ => return None,
+    };
+    Some(
+        json!({"type":"control_request","request_id":key,"request":{"subtype":"can_use_tool","tool_name":tool,"description":p["reason"],"input":input}}),
+    )
+}
+
+fn decision(msg: &Value, allow: bool, input: &Value) -> Value {
+    let result = match msg["method"].as_str().unwrap_or_default() {
+        "item/permissions/requestApproval" => {
+            json!({"permissions":if allow{msg["params"]["permissions"].clone()}else{json!({})},"scope":"turn"})
+        }
+        "mcpServer/elicitation/request" => {
+            json!({"action":if allow{"accept"}else{"decline"},"content":if allow{json!({})}else{Value::Null}})
+        }
+        "item/tool/requestUserInput" => {
+            let mut answers = json!({});
+            if allow {
+                for q in msg["params"]["questions"].as_array().into_iter().flatten() {
+                    if let (Some(id), Some(question)) = (q["id"].as_str(), q["question"].as_str()) {
+                        answers[id] = json!({"answers":[input["answers"][question]]});
+                    }
+                }
+            }
+            json!({"answers":answers})
+        }
+        _ => json!({"decision":if allow{"accept"}else{"decline"}}),
+    };
+    json!({"id":msg["id"],"result":result})
+}
+
+pub fn answer(id: &str, key: &str, allow: bool, input: Option<String>) -> Result<(), String> {
+    let mut all = sessions().locked();
+    let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
+    let (msg, _) = one.pending.get(key).ok_or("The conversation has ended. Please open it again.")?;
+    let result = decision(msg, allow, &input.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default());
+    rpc(one.pipe.as_mut().ok_or("Codex stopped.")?, result)?;
+    one.pending.remove(key);
+    Ok(())
+}
+
+fn updates(method: &str, p: &Value) -> Vec<Value> {
+    match method {
+        "item/agentMessage/delta" => {
+            vec![json!({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":p["delta"]}}})]
+        }
+        "thread/tokenUsage/updated" => {
+            let u = &p["tokenUsage"];
+            vec![
+                json!({"type":"monolab_context","total":u["last"]["totalTokens"],"max":u["modelContextWindow"],"categories":[{"name":"Input","tokens":u["last"]["inputTokens"]},{"name":"Output","tokens":u["last"]["outputTokens"]}]}),
+            ]
+        }
+        "account/rateLimits/updated" => vec![json!({"type":"codex_limits","limits":p["rateLimits"]})],
+        "item/started" | "item/completed" => {
+            let mut item = p["item"].clone();
+            let kind = match item["type"].as_str() {
+                Some("agentMessage") => "agent_message",
+                Some("commandExecution") => "command_execution",
+                Some("mcpToolCall") => "mcp_tool_call",
+                Some("fileChange") => "file_change",
+                Some("webSearch") => "web_search",
+                _ => return vec![],
+            };
+            item["type"] = json!(kind);
+            item["aggregated_output"] = item["aggregatedOutput"].clone();
+            item["exit_code"] = item["exitCode"].clone();
+            if let Some(changes) = item["changes"].as_array_mut() {
+                for change in changes {
+                    change["kind"] = change["kind"]["type"].clone();
+                }
+            }
+            translate(&json!({"type":method.replace('/',"."),"item":item}))
+        }
+        _ => vec![],
+    }
+}
+
 pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
-    let content: Value = serde_json::from_str(content).map_err(|error| format!("The content to send is invalid: {error}"))?;
-    let (server, mode, model) = {
+    let content: Value = serde_json::from_str(content).map_err(|e| format!("The content to send is invalid: {e}"))?;
+    let (server, session, mode, model, effort) = {
         let all = sessions().locked();
         let one = all.get(id).ok_or("The conversation has ended. Please open it again.")?;
-        if one.turn.is_some() {
-            return Err("Codex is still answering. Send it when it finishes.".into());
-        }
-        (one.server.clone(), one.mode.clone(), one.model.clone())
+        (one.server.clone(), one.session.clone(), one.mode.clone(), one.model.clone(), one.effort.clone())
     };
-    let codex = find_codex(app).ok_or("Codex is not installed on this computer. Install it as shown, then try again.")?;
+    let account = current(app, &server);
     let instance = crate::agent::team_agent::instance_for(app, &server)?;
     let dir = claude_agent::workspace(app, &server)?;
     let (url, token) = crate::agent::mcp::ensure_running(app)?;
     let (prompt, images) = prompt_parts(app, &server, &content)?;
-    let thread = threads(app).get(&server).cloned();
+    let key = thread_key(&server, &session);
+    let saved = threads(app);
+    let thread = saved.get(&key);
     if thread.is_none() {
         crate::agent::team_agent::new_chat(&server);
     }
-
-    let mut command = command_for(&codex);
-    with_home(app, &mut command);
-    command.args(["exec", "--json", "--skip-git-repo-check"]);
-    command.arg("-s").arg(sandbox(&mode)?);
-    command.arg("-c").arg("approval_policy=\"never\"");
-    let model = usable_model(app, &model);
-    if !model.is_empty() {
-        command.arg("-m").arg(&model);
-    }
+    let mut command = launch(app, &account)?;
+    command.current_dir(&dir).env(TOKEN_VAR, token);
     command.arg("-c").arg(format!("mcp_servers.monolab.url={}", toml_string(&format!("{url}?server={server}"))));
     command.arg("-c").arg(format!("mcp_servers.monolab.bearer_token_env_var={}", toml_string(TOKEN_VAR)));
-    command.arg("-c").arg("mcp_servers.monolab.default_tools_approval_mode=\"approve\"");
-    command.arg("-c").arg(format!(
-        "developer_instructions={}",
-        toml_string(&(claude_agent::briefing_for(app, &instance, &dir) + &crate::agent::skills::summary(app, &server)))
-    ));
-    for image in &images {
-        command.arg("-i").arg(image);
+    let policy = match mode.as_str() {
+        "bypassPermissions" => "never",
+        "default" => "untrusted",
+        _ => "on-request",
+    };
+    let mut params = json!({
+        "sandbox":sandbox(&mode)?,
+        "approvalPolicy":policy,
+        "cwd":dir,
+        "developerInstructions":claude_agent::briefing_for(app,&instance,&dir)+&crate::agent::skills::summary(app,&server)
+    });
+    let model = usable_model(app, &server, &model);
+    if !model.is_empty() {
+        params["model"] = json!(model);
     }
-    if let Some(thread) = &thread {
-        command.arg("resume").arg(thread);
+    let method = if let Some(thread) = thread {
+        params["threadId"] = json!(thread);
+        if let Some(path) = saved.get(&format!("path/{key}")) {
+            params["path"] = json!(path);
+        }
+        "thread/resume"
+    } else {
+        "thread/start"
+    };
+    let mut input = vec![json!({"type":"text","text":prompt})];
+    input.extend(images.into_iter().map(|path| json!({"type":"localImage","path":path})));
+    let mut turn = json!({"input":input});
+    if matches!(effort.as_str(), "low" | "medium" | "high" | "xhigh")
+        && models(app, &server).iter().find(|one| one.slug == model).is_none_or(|one| one.efforts.contains(&effort))
+    {
+        turn["effort"] = json!(effort);
     }
-    command.arg("-");
-    command.current_dir(&dir).env(TOKEN_VAR, token);
-    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|error| format!("Could not start Codex: {error}"))?;
-    if let Some(mut input) = child.stdin.take() {
-        let _ = input.write_all(prompt.as_bytes());
-    }
-    let stdout = child.stdout.take().ok_or("Could not read Codex output.")?;
-    let stderr = child.stderr.take();
-
-    let user = json!({ "type": "user", "message": { "role": "user", "content": content } }).to_string();
-    remember(app, &server, &user);
-    emit(app, id, user, false);
-    if let Some(one) = sessions().locked().get_mut(id) {
+    let out = {
+        let mut all = sessions().locked();
+        let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
+        if one.turn.is_some() {
+            return Err("Codex is still answering. Send it when it finishes.".into());
+        }
+        let mut child = command.spawn().map_err(|e| format!("Could not start Codex: {e}"))?;
+        let mut pipe = child.stdin.take().ok_or("Could not read Codex output.")?;
+        let out = child.stdout.take().ok_or("Could not read Codex output.")?;
+        if let Err(e) = initialize(&mut pipe) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(e);
+        }
+        one.account = account;
         one.turn = Some(child);
-    }
-
-    let errors = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
-    if let Some(stderr) = stderr {
-        let errors = errors.clone();
-        std::thread::spawn(move || {
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                let text = line.trim().to_string();
-                if !text.is_empty() && !text.starts_with("Reading additional input") {
-                    errors.locked().push(text);
-                }
-            }
-        });
-    }
-
+        one.pipe = Some(pipe);
+        out
+    };
+    let user = json!({"type":"user","message":{"role":"user","content":content}}).to_string();
+    remember(app, &server, &session, &user);
+    emit(app, id, user, false);
     let app = app.clone();
-    let key = id.to_string();
+    let id = id.to_string();
     std::thread::spawn(move || {
-        let mut finished = false;
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
-            if event.get("type").and_then(Value::as_str) == Some("thread.started") {
-                if let Some(thread) = event.get("thread_id").and_then(Value::as_str) {
-                    set_thread(&app, &server, Some(thread));
+        let mut changes = HashMap::new();
+        let nonce = stamp();
+        let run = || -> Result<(), String> {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
+                let event = msg["method"].as_str().unwrap_or("");
+                let p = &msg["params"];
+                if !msg["id"].is_null() {
+                    let mut all = sessions().locked();
+                    let one = all.get_mut(&id).ok_or("Codex stopped.")?;
+                    let pipe = one.pipe.as_mut().ok_or("Codex stopped.")?;
+                    if !event.is_empty() {
+                        let request = format!("codex-{nonce}-{}", msg["id"]);
+                        if let Some(card) = approval(&msg, &changes, &request) {
+                            let line = card.to_string();
+                            one.pending.insert(request, (msg, line.clone()));
+                            emit(&app, &id, line, false);
+                        } else {
+                            rpc(pipe, json!({"id":msg["id"],"error":{"code":-32601,"message":"Unsupported request"}}))?;
+                        }
+                        continue;
+                    }
+                    if let Some(error) = msg["error"]["message"].as_str() {
+                        return Err(error.into());
+                    }
+                    match msg["id"].as_i64() {
+                        Some(1) => {
+                            ready(pipe)?;
+                            rpc(pipe, json!({"id":2,"method":method,"params":params}))?;
+                        }
+                        Some(2) => {
+                            let result = &msg["result"];
+                            let tid = result["thread"]["id"].as_str().ok_or("Codex stopped.")?;
+                            set_thread(&app, &key, Some(tid));
+                            if let Some(path) = result["thread"]["path"].as_str() {
+                                set_thread(&app, &format!("path/{key}"), Some(path));
+                            }
+                            turn["threadId"] = json!(tid);
+                            let init = json!({"type":"system","subtype":"init","session_id":session,"model":result["model"]}).to_string();
+                            remember(&app, &server, &session, &init);
+                            emit(&app, &id, init, false);
+                            rpc(pipe, json!({"id":3,"method":"turn/start","params":turn}))?;
+                        }
+                        _ => {}
+                    }
+                    continue;
+                }
+                if event == "turn/completed" {
+                    return if p["turn"]["status"] == "failed" {
+                        Err(p["turn"]["error"]["message"].as_str().unwrap_or("Codex stopped.").into())
+                    } else {
+                        Ok(())
+                    };
+                }
+                if event == "item/started" && p["item"]["type"] == "fileChange" {
+                    if let Some(key) = p["item"]["id"].as_str() {
+                        changes.insert(key.to_owned(), p["item"]["changes"].clone());
+                    }
+                }
+                for update in updates(event, p) {
+                    let line = update.to_string();
+                    if !matches!(update["type"].as_str(), Some("stream_event" | "codex_limits")) {
+                        remember(&app, &server, &session, &line);
+                    }
+                    emit(&app, &id, line, false);
                 }
             }
-            for out in translate(&event) {
-                if out.get("type").and_then(Value::as_str) == Some("result") {
-                    finished = true;
-                }
-                let text = out.to_string();
-                if !matches!(out.get("type").and_then(Value::as_str), Some("stream_event")) {
-                    remember(&app, &server, &text);
-                }
-                emit(&app, &key, text, false);
+            Err("Codex stopped.".into())
+        };
+        let result = run();
+        let mut all = sessions().locked();
+        let Some(one) = all.get_mut(&id) else { return };
+        let interrupted = one.pipe.take().is_none();
+        one.pending.clear();
+        if let Some(mut child) = one.turn.take() {
+            if child.try_wait().ok().flatten().is_none() {
+                crate::kill_process_tree(child.id());
+                let _ = child.kill();
             }
+            let _ = child.wait();
         }
-        let child = sessions().locked().get_mut(&key).and_then(|one| one.turn.take());
-        let failed = child.map(|mut one| one.wait().map(|status| !status.success()).unwrap_or(true)).unwrap_or(false);
-        if !finished {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            let said = errors.locked().join("\n");
-            let result = if failed && !said.is_empty() {
-                json!({ "type": "result", "subtype": "error", "is_error": true, "result": said })
-            } else {
-                json!({ "type": "result", "subtype": "success" })
-            };
-            emit(&app, &key, result.to_string(), false);
+        let line = match result {
+            Err(e) if !interrupted => json!({"type":"result","is_error":true,"result":e}),
+            _ => json!({"type":"result","subtype":"success"}),
         }
+        .to_string();
+        remember(&app, &server, &session, &line);
+        emit(&app, &id, line, false);
     });
     Ok(())
 }
@@ -508,20 +859,19 @@ fn translate(event: &Value) -> Vec<Value> {
     }
 }
 
-pub fn interrupt(app: &AppHandle, id: &str) -> Result<(), String> {
+pub fn interrupt(_app: &AppHandle, id: &str) -> Result<(), String> {
     let mut all = sessions().locked();
     let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
     if let Some(child) = one.turn.as_mut() {
         crate::kill_process_tree(child.id());
         let _ = child.kill();
     }
-    drop(all);
-    emit(app, id, json!({ "type": "result", "subtype": "success" }).to_string(), false);
+    one.pipe = None;
     Ok(())
 }
 
-pub fn history(app: &AppHandle, server: &str) -> Result<Vec<String>, String> {
-    let Ok(text) = std::fs::read_to_string(transcript(app, server)?) else { return Ok(Vec::new()) };
+pub fn history(app: &AppHandle, server: &str, session: &str) -> Result<Vec<String>, String> {
+    let Ok(text) = std::fs::read_to_string(transcript(app, server, session)?) else { return Ok(Vec::new()) };
     let lines: Vec<String> = text.lines().filter(|line| !line.trim().is_empty()).map(str::to_string).collect();
     let start = lines.len().saturating_sub(HISTORY_LINES);
     Ok(lines[start..].to_vec())
@@ -547,34 +897,65 @@ fn first_words(text: &str) -> String {
         .unwrap_or_default()
 }
 
-pub fn session(app: &AppHandle, server: &str) -> Result<Option<ChatSession>, String> {
-    let file = transcript(app, server)?;
-    let Ok(text) = std::fs::read_to_string(&file) else { return Ok(None) };
-    if text.trim().is_empty() {
-        return Ok(None);
+pub fn list(app: &AppHandle, server: &str) -> Result<Vec<ChatSession>, String> {
+    let dir = crate::instance_data_dir(app, server)?;
+    if !dir.exists() {
+        return Ok(vec![]);
     }
-    let millis = |at: std::io::Result<std::time::SystemTime>| {
-        at.ok().and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok()).map(|at| at.as_millis() as f64)
-    };
-    let meta = std::fs::metadata(&file).ok();
-    let updated = meta.as_ref().and_then(|meta| millis(meta.modified())).unwrap_or(0.0);
-    let created = meta.as_ref().and_then(|meta| millis(meta.created())).unwrap_or(updated);
-    let all = sessions().locked();
-    let live = all.iter().find(|(_, one)| one.server == server);
-    Ok(Some(ChatSession {
-        id: "codex".into(),
-        title: first_words(&text),
-        updated,
-        created,
-        chat: live.map(|(id, _)| id.clone()).unwrap_or_default(),
-        busy: live.is_some_and(|(_, one)| one.turn.is_some()),
-    }))
+    let saved = threads(app);
+    let mut list = Vec::new();
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let session = if name == "codex-chat.jsonl" {
+            "codex".into()
+        } else if let Some(suffix) = name.strip_prefix("codex-chat-").and_then(|x| x.strip_suffix(".jsonl")) {
+            format!("codex:{suffix}")
+        } else {
+            continue;
+        };
+        if !valid(&session) {
+            continue;
+        }
+        let file = entry.path();
+        let Ok(reader) = std::fs::File::open(&file) else { continue };
+        let Some(Ok(text)) = BufReader::new(reader).lines().next() else { continue };
+        let millis = |at: std::io::Result<std::time::SystemTime>| {
+            at.ok().and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok()).map(|at| at.as_millis() as f64)
+        };
+        let meta = std::fs::metadata(&file).ok();
+        let updated = meta.as_ref().and_then(|meta| millis(meta.modified())).unwrap_or(0.0);
+        let created = meta.as_ref().and_then(|meta| millis(meta.created())).unwrap_or(updated);
+        let all = sessions().locked();
+        let live = all.iter().find(|(_, one)| one.server == server && one.session == session);
+        list.push(ChatSession {
+            id: session.clone(),
+            title: saved.get(&format!("title/{}", thread_key(server, &session))).cloned().unwrap_or_else(|| first_words(&text)),
+            updated,
+            created,
+            chat: live.map(|(id, _)| id.clone()).unwrap_or_default(),
+            busy: live.is_some_and(|(_, one)| one.turn.is_some()),
+        });
+    }
+    list.sort_by(|a, b| b.updated.total_cmp(&a.updated));
+    Ok(list)
 }
 
-pub fn delete(app: &AppHandle, server: &str) -> Result<(), String> {
-    close_server(server);
-    set_thread(app, server, None);
-    let file = transcript(app, server)?;
+pub fn edit(app: &AppHandle, server: &str, session: &str, title: Option<String>) -> Result<(), String> {
+    let file = transcript(app, server, session)?;
+    let key = thread_key(server, session);
+    if let Some(title) = title {
+        set_thread(app, &format!("title/{key}"), Some(title.trim()));
+        return Ok(());
+    }
+    let state = state(server, session);
+    if !state.pending.is_empty() {
+        return Err("Codex is still answering. Send it when it finishes.".into());
+    }
+    close(&state.id);
+    for field in [key.clone(), format!("path/{key}"), format!("title/{key}")] {
+        set_thread(app, &field, None);
+    }
     if file.exists() {
         std::fs::remove_file(&file).map_err(|error| format!("Could not delete the conversation: {error}"))?;
     }
@@ -582,7 +963,7 @@ pub fn delete(app: &AppHandle, server: &str) -> Result<(), String> {
 }
 
 pub fn has_history(app: &AppHandle, server: &str) -> bool {
-    threads(app).contains_key(server)
+    threads(app).keys().any(|k| k == server || k.starts_with(&format!("{server}/codex:")))
 }
 
 pub fn close(id: &str) {
@@ -590,14 +971,8 @@ pub fn close(id: &str) {
         if let Some(child) = one.turn.as_mut() {
             crate::kill_process_tree(child.id());
             let _ = child.kill();
+            let _ = child.wait();
         }
-    }
-}
-
-pub fn close_server(server: &str) {
-    let ids: Vec<String> = sessions().locked().iter().filter(|(_, one)| one.server == server).map(|(id, _)| id.clone()).collect();
-    for id in ids {
-        close(&id);
     }
 }
 
@@ -611,6 +986,27 @@ pub fn close_all() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_chats_separate() {
+        assert!(valid("codex:01234567-89ab-cdef-0123-456789abcdef"));
+        assert!(!valid("codex:../other"));
+        assert_eq!(thread_key("abc", "codex"), "abc");
+        assert_ne!(thread_key("abc", "codex"), thread_key("abc", "codex:other"));
+    }
+
+    #[test]
+    fn handles_rpc() {
+        let msg = json!({"id":42,"method":"item/commandExecution/requestApproval","params":{"command":"echo ok"}});
+        assert_eq!(approval(&msg, &HashMap::new(), "key").unwrap()["request"]["input"]["command"], "echo ok");
+        assert_eq!(decision(&msg, false, &Value::Null), json!({"id":42,"result":{"decision":"decline"}}));
+        assert_eq!(decision(&msg, true, &Value::Null)["result"]["decision"], "accept");
+        assert_eq!(updates("item/agentMessage/delta", &json!({"delta":"hi"}))[0]["event"]["delta"]["text"], "hi");
+        assert_eq!(
+            updates("thread/tokenUsage/updated", &json!({"tokenUsage":{"last":{"totalTokens":35},"modelContextWindow":100}}))[0]["total"],
+            35
+        );
+    }
 
     #[test]
     fn reads_the_codex_account() {

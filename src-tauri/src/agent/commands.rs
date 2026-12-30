@@ -158,21 +158,39 @@ pub(crate) fn claude_account_use(app: AppHandle, server: String, id: String) -> 
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn codex_models(app: AppHandle) -> Vec<agent::codex_chat::CodexModel> {
-    agent::codex_chat::models(&app)
+pub(crate) fn codex_models(app: AppHandle, server: String) -> Vec<agent::codex_chat::CodexModel> {
+    agent::codex_chat::models(&app, &server)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn codex_login(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || agent::codex_chat::login(&app)).await.map_err(|error| error.to_string())?
+pub(crate) async fn codex_limits(app: AppHandle, server: String) -> Result<agent::codex_chat::Limits, String> {
+    tauri::async_runtime::spawn_blocking(move || agent::codex_chat::limits(&app, &server)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn codex_accounts(
+    app: AppHandle,
+    server: String,
+    action: String,
+    id: String,
+    name: String,
+) -> Result<agent::claude_accounts::ClaudeAccounts, String> {
+    agent::codex_chat::accounts(&app, &server, &action, &id, &name)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn codex_login(app: AppHandle, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || agent::codex_chat::login(&app, &id)).await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command(async)]
 #[specta::specta]
 pub(crate) fn claude_chat_state(server: String, engine: String, session: String) -> agent::claude_chat::ChatState {
     if engine == "codex" {
-        agent::codex_chat::state(&server)
+        agent::codex_chat::state(&server, &session)
     } else {
         agent::claude_chat::state(&server, &session)
     }
@@ -223,14 +241,14 @@ pub(crate) fn claude_chat_sessions(app: AppHandle, server: String) -> Result<Vec
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn codex_chat_session(app: AppHandle, server: String) -> Result<Option<agent::claude_chat::ChatSession>, String> {
-    agent::codex_chat::session(&app, &server)
+pub(crate) fn codex_chat_sessions(app: AppHandle, server: String) -> Result<Vec<agent::claude_chat::ChatSession>, String> {
+    agent::codex_chat::list(&app, &server)
 }
 
 #[tauri::command(async)]
 #[specta::specta]
-pub(crate) fn codex_chat_delete(app: AppHandle, server: String) -> Result<(), String> {
-    agent::codex_chat::delete(&app, &server)
+pub(crate) fn codex_chat_edit(app: AppHandle, server: String, session: String, title: Option<String>) -> Result<(), String> {
+    agent::codex_chat::edit(&app, &server, &session, title)
 }
 
 #[tauri::command(async)]
@@ -261,9 +279,8 @@ pub(crate) fn claude_chat_open(
     boost: agent::claude_chat::ChatBoost,
 ) -> Result<String, String> {
     if engine == "codex" {
-        agent::codex_chat::open(&app, &server, session.is_empty(), &mode, &model)
+        agent::codex_chat::open(&app, &server, &session, &mode, &model, &effort)
     } else {
-        agent::codex_chat::close_server(&server);
         agent::claude_chat::open(&app, &server, &session, &mode, &model, &effort, code_mode, compact, boost)
     }
 }
@@ -282,7 +299,7 @@ pub(crate) fn claude_chat_model(id: String, model: String) -> Result<(), String>
 #[specta::specta]
 pub(crate) fn claude_chat_effort(id: String, effort: String) -> Result<(), String> {
     if agent::codex_chat::is_codex(&id) {
-        return Ok(());
+        return agent::codex_chat::set_effort(&id, &effort);
     }
     agent::claude_chat::set_effort(&id, &effort)
 }
@@ -342,6 +359,9 @@ pub(crate) fn claude_chat_answer(
     permissions: Option<String>,
     message: Option<String>,
 ) -> Result<(), String> {
+    if agent::codex_chat::is_codex(&id) {
+        return agent::codex_chat::answer(&id, &request_id, allow, input);
+    }
     agent::claude_chat::answer(&id, &request_id, allow, input, permissions, message)
 }
 
@@ -374,7 +394,7 @@ pub(crate) fn claude_chat_interrupt(app: AppHandle, id: String) -> Result<(), St
 #[specta::specta]
 pub(crate) fn claude_chat_history(app: AppHandle, server: String, engine: String, session: String) -> Result<Vec<String>, String> {
     if engine == "codex" {
-        agent::codex_chat::history(&app, &server)
+        agent::codex_chat::history(&app, &server, &session)
     } else {
         agent::claude_chat::history(&app, &server, &session)
     }

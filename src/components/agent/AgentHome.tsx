@@ -116,7 +116,7 @@ export function AgentHome({
   }, [own, shared, focus]);
   const [chats, setChats] = useState<Record<string, ChatSession[]>>({});
   const [acpChats, setAcpChats] = useState<Record<string, AcpChatMeta[]>>({});
-  const [codexChats, setCodexChats] = useState<Record<string, ChatSession | null>>({});
+  const [codexChats, setCodexChats] = useState<Record<string, ChatSession[]>>({});
   const [agentNames, setAgentNames] = useState<Record<string, string>>({});
   useEffect(() => {
     void commands.acpAgents(false).then(
@@ -260,9 +260,9 @@ export function AgentHome({
         (list) => setChats((was) => ({ ...was, [id]: list })),
         () => setChats((was) => ({ ...was, [id]: [] })),
       );
-      void commands.codexChatSession(id).then(
+      void commands.codexChatSessions(id).then(
         (one) => setCodexChats((was) => ({ ...was, [id]: one })),
-        () => setCodexChats((was) => ({ ...was, [id]: null })),
+        () => setCodexChats((was) => ({ ...was, [id]: [] })),
       );
       void commands.acpChats(id).then(
         (list) => setAcpChats((was) => ({ ...was, [id]: list })),
@@ -273,7 +273,7 @@ export function AgentHome({
   useEffect(load, [load]);
   const busy =
     Object.values(chats).some((list) => list.some((one) => one.busy)) ||
-    Object.values(codexChats).some((one) => one?.busy);
+    Object.values(codexChats).some((list) => list.some((one) => one.busy));
   useEffect(() => {
     if (!busy) return;
     const timer = window.setInterval(load, 5000);
@@ -287,13 +287,14 @@ export function AgentHome({
         ? { server: servers[0].id, session: "", serial: 0 }
         : null;
   const go = (server: string, session: string) => {
+    if (session === NEW_CODEX_CHAT) session = "codex:" + crypto.randomUUID();
     setOpen((was) => ({ server, session, serial: (was?.serial ?? 0) + 1 }));
-    rememberLastChat(server, session === NEW_CODEX_CHAT ? CODEX_CHAT : session);
+    rememberLastChat(server, session);
     setListOpen(false);
   };
   const goRef = useRef(go);
   goRef.current = go;
-  const shownChat = shown?.session === NEW_CODEX_CHAT ? CODEX_CHAT : (shown?.session ?? "");
+  const shownChat = shown?.session ?? "";
   const placeKey = shown ? `agent:${shown.server}:${shownChat}` : "";
   useEffect(() => {
     if (!compact) reportPlace(placeKey);
@@ -318,11 +319,12 @@ export function AgentHome({
         (server) => focus === undefined || server === focus,
         ({ server, session, text }) => {
           const key = `monolab-agent-engine:${server}`;
-          if (session) localStorage.setItem(key, "claude");
+          if (session) localStorage.setItem(key, session.startsWith(CODEX_CHAT) ? "codex" : "claude");
           const engine = localStorage.getItem(key);
+          const target = session ?? (engine === "codex" ? "codex:" + crypto.randomUUID() : "");
           if (text && engine === "acp") keepAsked(server, text);
-          else if (text) addToDraft(draftPlace(server, session ?? ""), text);
-          goRef.current(server, session ?? (engine === "codex" ? NEW_CODEX_CHAT : ""));
+          else if (text) addToDraft(draftPlace(server, target), text);
+          goRef.current(server, target);
         },
       ),
     [focus],
@@ -348,7 +350,7 @@ export function AgentHome({
       if (agent.startsWith("acp:")) wantAcpModel(agent.slice(4), model);
       else rememberModel(agent, model);
     }
-    if (agent === "codex" && codexChats[server]) go(server, CODEX_CHAT);
+    if (agent === "codex" && codexChats[server]?.length) go(server, codexChats[server][0].id);
     else create(server, agent, savedCodeMode());
   };
   const needle = query.trim().toLowerCase();
@@ -370,7 +372,8 @@ export function AgentHome({
         const saved = await commands.acpChatRead(server, id.slice(4));
         await commands.acpChatSave(server, { ...saved, title: name });
       } else {
-        await commands.claudeChatRename(id, name);
+        if (id.startsWith(CODEX_CHAT)) await commands.codexChatEdit(server, id, name);
+        else await commands.claudeChatRename(id, name);
       }
       load();
     } catch (cause) {
@@ -391,9 +394,9 @@ export function AgentHome({
     try {
       if (id.startsWith("acp:"))
         await commands.acpChatDelete(server, id.slice(4));
-      else if (id === CODEX_CHAT) await commands.codexChatDelete(server);
+      else if (id.startsWith(CODEX_CHAT)) await commands.codexChatEdit(server, id, null);
       else await commands.claudeChatDelete(server, id);
-      if (shown?.server === server && shownChat === id) go(server, "");
+      if (shown?.server === server && shownChat === id) go(server, id.startsWith(CODEX_CHAT) ? codexChats[server]?.find((one) => one.id !== id)?.id ?? NEW_CODEX_CHAT : "");
       load();
     } catch (cause) {
       onError(String(cause));
@@ -417,8 +420,8 @@ export function AgentHome({
   const session = shown ? shown.session || chatEntry(shown.server).model.session || "" : "";
   const chatTitle = !shown
     ? ""
-    : session === CODEX_CHAT
-      ? codexChats[shown.server]?.title
+    : session.startsWith(CODEX_CHAT)
+      ? codexChats[shown.server]?.find((one) => one.id === session)?.title
       : session.startsWith("acp:")
         ? acpChats[shown.server]?.find((one) => `acp:${one.id}` === session)?.title
         : chats[shown.server]?.find((one) => one.id === session)?.title;
@@ -468,9 +471,9 @@ export function AgentHome({
                 busy: one.busy,
                 agent: "",
               })),
-              ...(codexChats[server.id] ? [codexChats[server.id]!] : []).map(
+              ...(codexChats[server.id] ?? []).map(
                 (one) => ({
-                  id: CODEX_CHAT,
+                  id: one.id,
                   title: one.title,
                   updated: one.updated ?? 0,
                   busy: one.busy,
@@ -609,7 +612,7 @@ export function AgentHome({
                                 ) : (
                                   <AgentMark
                                     agent={
-                                      one.id === CODEX_CHAT
+                                      one.id.startsWith(CODEX_CHAT)
                                         ? "codex"
                                         : one.agent
                                           ? `acp:${one.agent}`
@@ -628,7 +631,6 @@ export function AgentHome({
                               }
                               actions={
                                 <>
-                                  {one.id !== CODEX_CHAT && (
                                   <button
                                     type="button"
                                     className="wb-icon ghost"
@@ -646,7 +648,6 @@ export function AgentHome({
                                   >
                                     <Icon name="pencil" />
                                   </button>
-                                  )}
                                   <button
                                     type="button"
                                     className="wb-icon ghost danger"

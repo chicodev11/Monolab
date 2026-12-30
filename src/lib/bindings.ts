@@ -601,15 +601,10 @@ export const commands = {
 	claudeChatEffort: (id: string, effort: string) => __TAURI_INVOKE<null>("claude_chat_effort", { id, effort }),
 	claudeChatHistory: (server: string, engine: string, session: string) => __TAURI_INVOKE<string[]>("claude_chat_history", { server, engine, session }),
 	claudeChatSessions: (server: string) => __TAURI_INVOKE<ChatSession[]>("claude_chat_sessions", { server }),
-	codexChatSession: (server: string) => __TAURI_INVOKE<{
-	id: string,
-	title: string,
-	updated: number | null,
-	created: number | null,
-	chat: string,
-	busy: boolean,
-} | null>("codex_chat_session", { server }),
-	codexChatDelete: (server: string) => __TAURI_INVOKE<null>("codex_chat_delete", { server }),
+	codexChatSessions: (server: string) => __TAURI_INVOKE<ChatSession[]>("codex_chat_sessions", { server }),
+	codexChatEdit: (server: string, session: string, title: string | null) => __TAURI_INVOKE<null>("codex_chat_edit", { server, session, title }),
+	codexAccounts: (server: string, action: string, id: string, name: string) => __TAURI_INVOKE<ClaudeAccounts>("codex_accounts", { server, action, id, name }),
+	codexLimits: (server: string) => __TAURI_INVOKE<Limits>("codex_limits", { server }),
 	agentSkills: (server: string) => __TAURI_INVOKE<AgentSkill[]>("agent_skills", { server }),
 	saveAgentSkill: (server: string, old: string, name: string, description: string, body: string) => __TAURI_INVOKE<null>("save_agent_skill", { server, old, name, description, body }),
 	setAgentSkillEnabled: (server: string, name: string, enabled: boolean) => __TAURI_INVOKE<null>("set_agent_skill_enabled", { server, name, enabled }),
@@ -663,8 +658,8 @@ export const commands = {
 	claudeAccountLogout: (id: string) => __TAURI_INVOKE<null>("claude_account_logout", { id }),
 	claudeAccountUse: (server: string, id: string) => __TAURI_INVOKE<null>("claude_account_use", { server, id }),
 	claudeAccountLogin: (id: string) => __TAURI_INVOKE<null>("claude_account_login", { id }),
-	codexLogin: () => __TAURI_INVOKE<null>("codex_login"),
-	codexModels: () => __TAURI_INVOKE<CodexModel[]>("codex_models"),
+	codexLogin: (id: string) => __TAURI_INVOKE<null>("codex_login", { id }),
+	codexModels: (server: string) => __TAURI_INVOKE<CodexModel[]>("codex_models", { server }),
 	claudeAccountLoginCode: (code: string) => __TAURI_INVOKE<null>("claude_account_login_code", { code }),
 	claudeAccountLoginCancel: () => __TAURI_INVOKE<void>("claude_account_login_cancel"),
 	sftpMakeDir: (side: Side, dir: string, name: string) => __TAURI_INVOKE<null>("sftp_make_dir", { side, dir, name }),
@@ -1390,6 +1385,7 @@ export type CodexModel = {
 	slug: string,
 	name: string,
 	description: string,
+	efforts: string[],
 };
 
 export type CommandBook = {
@@ -2068,6 +2064,11 @@ export type LauncherMod = {
 	version: string,
 	icon: string | null,
 	server: boolean,
+};
+
+export type Limits = {
+	primary: Window | null,
+	secondary: Window | null,
 };
 
 export type Listing = {
@@ -3933,6 +3934,12 @@ export type WebhookInfo = {
 	hint: string,
 	events: string[],
 	servers: string[],
+};
+
+export type Window = {
+	usedPercent: number | null,
+	windowDurationMins: number | null,
+	resetsAt: number | null,
 };
 
 export type WorldEntry = {

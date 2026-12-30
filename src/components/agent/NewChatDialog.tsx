@@ -61,7 +61,7 @@ export function NewChatDialog({
     ...(acp ?? [])
       .filter((one) => one.ready || one.download)
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((one) => ({ value: `acp:${one.id}`, label: one.name, hint: one.ready ? "ACP" : tr("Download"), mark: <AgentMark agent={`acp:${one.id}`} /> })),
+      .map((one) => ({ value: `acp:${one.id}`, label: one.name === "Codex" ? "Codex (ACP)" : one.name, hint: one.ready ? "ACP" : tr("Download"), mark: <AgentMark agent={`acp:${one.id}`} /> })),
   ];
   const create = () => {
     if (!server) return;
@@ -122,7 +122,6 @@ export function NewChatDialog({
             </label>
           )}
           {server === NO_SERVER && <p className="new-chat-note">{tr("This chat isn't tied to one server. The agent can look at any of your servers when you ask.")}</p>}
-          {agent === "codex" && <p className="new-chat-note">{tr("Codex keeps one conversation per server. A new one deletes the last.")}</p>}
           <div className="new-chat-foot">
             <button type="button" className="button primary" disabled={!server} data-tip={(!server) ? tr("Choose a server first.") : undefined} onClick={create}>
               {tr("Create")}

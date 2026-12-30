@@ -29,13 +29,13 @@ const ENGINE_KEY = "monolab-agent-engine:";
 
 function startOf(server: string, session: string): { engine: Engine | "acp"; session: string } {
   if (session.startsWith("acp:")) return { engine: "acp", session: "" };
-  if (session === CODEX_CHAT) return { engine: "codex", session: "last" };
-  if (session === NEW_CODEX_CHAT) return { engine: "codex", session: "" };
+  if (session === NEW_CODEX_CHAT) return { engine: "codex", session: "codex:" + crypto.randomUUID() };
+  if (session.startsWith(CODEX_CHAT)) return { engine: "codex", session };
   if (session) return { engine: "claude", session };
   try {
     const saved = localStorage.getItem(ENGINE_KEY + server);
     if (saved === "acp") return { engine: "acp", session: "" };
-    if (saved === "codex") return { engine: "codex", session: "last" };
+    if (saved === "codex") return { engine: "codex", session: CODEX_CHAT };
   } catch {
   }
   return { engine: "claude", session: "" };
@@ -85,7 +85,7 @@ function ChatList({
   }
   const saveName = (id: string) => {
     setRenaming(null);
-    void commands.claudeChatRename(id, name).then(() => onChanged(), (cause) => onError(String(cause)));
+    void (id.startsWith(CODEX_CHAT) ? commands.codexChatEdit(server, id, name) : commands.claudeChatRename(id, name)).then(() => onChanged(), (cause) => onError(String(cause)));
   };
   const remove = (one: ChatSession) => {
     setAsk({
@@ -95,7 +95,7 @@ function ChatList({
       danger: true,
       resolve: (value) => {
         if (value === null) return;
-        void commands.claudeChatDelete(server, one.id).then(() => onChanged(one.id), (cause) => onError(String(cause)));
+        void (one.id.startsWith(CODEX_CHAT) ? commands.codexChatEdit(server, one.id, null) : commands.claudeChatDelete(server, one.id)).then(() => onChanged(one.id), (cause) => onError(String(cause)));
       },
     });
   };
@@ -179,6 +179,8 @@ function ChatList({
 }
 
 function AccountManager({
+  engine,
+  server,
   list,
   onChanged,
   onPick,
@@ -186,6 +188,8 @@ function AccountManager({
   onError,
   onClose,
 }: {
+  engine: Engine;
+  server: string;
   list: ClaudeAccounts;
   onChanged: () => void;
   onPick: (id: string) => void;
@@ -219,14 +223,14 @@ function AccountManager({
     >
     <div className="ask-dialog claude-accounts" role="dialog" aria-modal="true">
       <div className="claude-accounts-head">
-        <h2>{tr("Claude accounts")}</h2>
+        <h2>{engine === "codex" ? tr("Codex accounts") : tr("Claude accounts")}</h2>
         <button className="close in-flow" aria-label={tr("Close")} data-tip={tr("Close")} onClick={onClose}>
           <Icon name="close" />
         </button>
       </div>
       <p className="modal-copy"><LongText>{tr("Choose an account for this server. Each account only needs to sign in once. Switching accounts on the same server keeps the conversation going.")}</LongText></p>
       <div className="claude-account-list">
-      <List variant="plain" className="claude-account-rows" role="radiogroup" aria-label={tr("Claude accounts")}>
+      <List variant="plain" className="claude-account-rows" role="radiogroup" aria-label={engine === "codex" ? tr("Codex accounts") : tr("Claude accounts")}>
       {list.accounts.map((one) => {
         const current = one.id === list.current;
         const label = one.id === "default" ? tr("Default account") : names[one.id] ?? one.name;
@@ -261,7 +265,7 @@ function AccountManager({
                 onChange={(event) => setNames({ ...names, [one.id]: event.target.value })}
                 onBlur={() => {
                   const next = (names[one.id] ?? one.name).trim();
-                  if (next && next !== one.name) void run(() => commands.claudeAccountRename(one.id, next));
+                  if (next && next !== one.name) void run(() => (engine === "codex" ? commands.codexAccounts(server, "rename", one.id, next) : commands.claudeAccountRename(one.id, next)));
                 }}
               />
             )
@@ -292,7 +296,7 @@ function AccountManager({
               className="wb-icon ghost"
               aria-label={tr("Sign out")}
               data-tip={tr("Sign out")}
-              onClick={() => void run(() => commands.claudeAccountLogout(one.id))}
+              onClick={() => void run(() => (engine === "codex" ? commands.codexAccounts(server, "logout", one.id, "") : commands.claudeAccountLogout(one.id)))}
             >
               <Icon name="exit" />
             </button>
@@ -302,7 +306,7 @@ function AccountManager({
               className="wb-icon ghost danger"
               aria-label={tr("Remove account")}
               data-tip={tr("Remove account — removes sign-in details, keeps chat history")}
-              onClick={() => void run(() => commands.claudeAccountRemove(one.id))}
+              onClick={() => void run(() => (engine === "codex" ? commands.codexAccounts(server, "remove", one.id, "") : commands.claudeAccountRemove(one.id)))}
             >
               <Icon name="trash" />
             </button>
@@ -320,7 +324,7 @@ function AccountManager({
           const name = draft.trim();
           if (!name) return;
           void run(async () => {
-            await commands.claudeAccountAdd(name);
+            await (engine === "codex" ? commands.codexAccounts(server, "add", "", name) : commands.claudeAccountAdd(name));
             setDraft("");
           });
         }}
@@ -416,17 +420,17 @@ export function AgentPage({
   useEffect(loadInfo, [loadInfo]);
 
   const loadAccounts = useCallback(() => {
-    void commands.claudeAccounts(server.id).then((list) => {
-      setServerAccount(server.id, list.current);
+    void (engine === "codex" ? commands.codexAccounts(server.id, "list", "", "") : commands.claudeAccounts(server.id)).then((list) => {
+      if (engine === "claude") setServerAccount(server.id, list.current);
       setAccounts(list);
     }, (cause) => onError(String(cause)));
-  }, [onError, server.id]);
+  }, [engine, onError, server.id]);
   useEffect(loadAccounts, [loadAccounts]);
 
   const loadSessions = useCallback(() => {
-    void commands.claudeChatSessions(server.id).then(setSessions, () => setSessions([]));
+    if (!listHidden) void (engine === "codex" ? commands.codexChatSessions(server.id) : commands.claudeChatSessions(server.id)).then(setSessions, () => setSessions([]));
     onSessionsChanged?.();
-  }, [server.id, onSessionsChanged]);
+  }, [server.id, onSessionsChanged, listHidden, engine]);
   useEffect(loadSessions, [loadSessions, entry.model.busy, entry.model.session]);
   const anyBusy = sessions?.some((one) => one.busy) ?? false;
   useEffect(() => {
@@ -462,7 +466,7 @@ export function AgentPage({
     setManaging(false);
     setCode("");
     setLogin({ engine: which, account, url: "" });
-    const work = which === "codex" ? commands.codexLogin() : commands.claudeAccountLogin(account);
+    const work = which === "codex" ? commands.codexLogin(account) : commands.claudeAccountLogin(account);
     work.then(
       () => {
         setLogin(null);
@@ -480,7 +484,7 @@ export function AgentPage({
   const currentOne = accounts?.accounts.find((one) => one.id === accounts.current);
   const currentName = currentOne ? (currentOne.id === "default" ? tr(currentOne.name) : currentOne.name) : "";
   const switchAccount = (id: string) => {
-    void commands.claudeAccountUse(server.id, id).then(loadAccounts, (cause) => onError(String(cause)));
+    void (engine === "codex" ? commands.codexAccounts(server.id, "use", id, "") : commands.claudeAccountUse(server.id, id)).then(loadAccounts, (cause) => onError(String(cause)));
   };
 
   const copyInstall = () => {
@@ -491,24 +495,16 @@ export function AgentPage({
   };
 
   const installed = info === null ? null : engine === "codex" ? Boolean(info.codex) : Boolean(info.path);
-  const codexOut = engine === "codex" && installed === true && info !== null && !info.codexLoggedIn;
+  const codexOut = engine === "codex" && installed === true && !(currentOne?.loggedIn ?? info?.codexLoggedIn);
   const name = engine === "codex" ? "Codex" : "Claude Code";
-  const who =
-    engine === "codex"
-      ? info?.codexLoggedIn
-        ? [info.codexEmail, info.codexPlan].filter(Boolean).join(" · ")
-        : ""
-      : currentOne?.loggedIn
-        ? [currentOne.email, currentOne.plan].filter(Boolean).join(" · ")
-        : "";
-
+  const who = currentOne?.loggedIn ? [currentOne.email, currentOne.plan].filter(Boolean).join(" · ") : "";
   return (
     <div className="claude-page">
       <div className="claude-bar">
         {head}
-        {!more && (installed === false || codexOut) && <AgentPicker agent={engine} model={savedModel(engine)} onModel={(model) => rememberModel(engine, model)} onAgent={onAgent} />}
+        {!more && (installed === false || codexOut) && <AgentPicker server={server.id} agent={engine} model={savedModel(engine)} onModel={(model) => rememberModel(engine, model)} onAgent={onAgent} />}
         <span className="claude-bar-gap" />
-        {!more && <ChatUsage server={server.id} engine={engine} quiet={quiet} />}
+        {!more && <ChatUsage key={engine + accounts?.current + signedIn + currentOne?.loggedIn} server={server.id} engine={engine} quiet={quiet} signedIn={Boolean(currentOne?.loggedIn)} />}
         <DropdownMenu
           trigger={
             <button type="button" className={`icon-button ${managing || skillsOpen ? "on" : ""}`} aria-label={tr("Agent options")} data-tip={tr("Agent options")}>
@@ -517,10 +513,10 @@ export function AgentPage({
           }
           items={[
             {
-              label: tr("Claude account"),
+              label: engine === "codex" ? tr("Codex accounts") : tr("Claude account"),
               icon: "users",
-              hint: engine === "claude" && !more ? who || currentName || undefined : undefined,
-              disabled: more || engine !== "claude" || !installed,
+              hint: !more ? who || currentName || undefined : undefined,
+              disabled: more || !installed,
               onSelect: () => setManaging((was) => !was),
             },
             { label: tr("Skills"), icon: "library", disabled: more || !installed, checked: skillsOpen, onSelect: () => { setRulesOpen(false); setSkillsOpen((was) => !was); } },
@@ -570,7 +566,7 @@ export function AgentPage({
               </a>
             )}
           </div>
-          <form
+          {login.engine === "claude" && <form
             className="claude-login-code"
             onSubmit={(event) => {
               event.preventDefault();
@@ -582,18 +578,20 @@ export function AgentPage({
             <button className="button secondary small" type="submit" disabled={!code.trim()} data-tip={(!code.trim()) ? tr("Fill this in first.") : undefined}>
               {tr("Send")}
             </button>
-          </form>
+          </form>}
           <button className="button ghost small" onClick={() => void commands.claudeAccountLoginCancel()}>
             {tr("Cancel")}
           </button>
         </div>
       )}
-      {managing && accounts && engine === "claude" && (
+      {managing && accounts && (
         <AccountManager
+          engine={engine}
+          server={server.id}
           list={accounts}
           onChanged={loadAccounts}
           onPick={switchAccount}
-          onLogin={(id) => startLogin("claude", id)}
+          onLogin={(id) => startLogin(engine, id)}
           onError={onError}
           onClose={() => setManaging(false)}
         />
@@ -625,7 +623,7 @@ export function AgentPage({
           title={tr("Sign in to Codex")}
           hint={tr("Sign in once with your ChatGPT account. Your browser will open.")}
           action={
-            <button className="button primary" onClick={() => startLogin("codex", "default")}>
+            <button className="button primary" onClick={() => startLogin("codex", accounts?.current ?? "default")}>
               {tr("Sign in")}
             </button>
           }
@@ -666,15 +664,15 @@ export function AgentPage({
             }}
           />
         )}
-        <div className={`claude-main ${engine === "claude" && !listHidden ? "with-list" : ""} ${listFolded ? "list-folded" : "with-split"}`} style={widthVar("--side-w", listPane.width)} hidden={skillsOpen || rulesOpen}>
-          {engine === "claude" && sessions && !listHidden && (
+        <div className={`claude-main ${!listHidden ? "with-list" : ""} ${listFolded ? "list-folded" : "with-split"}`} style={widthVar("--side-w", listPane.width)} hidden={skillsOpen || rulesOpen}>
+          {sessions && !listHidden && (
             <ChatList
               list={sessions}
               current={currentSession}
               onPick={pick}
               onNew={onNewChat}
               onChanged={(deleted) => {
-                if (deleted && deleted === currentSession) pick("");
+                if (deleted && deleted === currentSession) pick(engine === "codex" ? "codex:" + crypto.randomUUID() : "");
                 loadSessions();
               }}
               onError={onError}
@@ -683,7 +681,7 @@ export function AgentPage({
               onFold={foldList}
             />
           )}
-          {engine === "claude" && sessions && !listHidden && !listFolded && <Splitter pane={listPane} side="left" label={tr("Resize the conversation list")} />}
+          {sessions && !listHidden && !listFolded && <Splitter pane={listPane} side="left" label={tr("Resize the conversation list")} />}
             <ClaudeChat
               key={`${engine}-${accounts?.current}-${signedIn}-${pickSerial}`}
               server={server}

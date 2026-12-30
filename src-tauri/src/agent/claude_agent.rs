@@ -480,9 +480,9 @@ pub fn info(app: &AppHandle, server: &str) -> Result<ClaudeInfo, String> {
         workspace: dir.to_string_lossy().into_owned(),
         history: has_history(app, &dir),
         codex: crate::agent::codex_chat::find_codex(app).map(|one| one.to_string_lossy().into_owned()).unwrap_or_default(),
-        codex_logged_in: crate::agent::codex_chat::logged_in(app),
-        codex_email: crate::agent::codex_chat::account(app).0,
-        codex_plan: crate::agent::codex_chat::account(app).1,
+        codex_logged_in: crate::agent::codex_chat::logged_in(app, server),
+        codex_email: crate::agent::codex_chat::account(app, server).0,
+        codex_plan: crate::agent::codex_chat::account(app, server).1,
         codex_history: crate::agent::codex_chat::has_history(app, server),
     })
 }

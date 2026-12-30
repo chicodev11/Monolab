@@ -13,7 +13,7 @@ const AUTOMATION: &str = "automation-history.json";
 const AUDIT_KEPT: i64 = 1_000;
 const AUTOMATION_KEPT: i64 = 500;
 
-const DOCS: [&str; 29] = [
+const DOCS: [&str; 30] = [
     "agent-folders.json",
     "agent-servers.json",
     "bookmarks.json",
@@ -22,6 +22,7 @@ const DOCS: [&str; 29] = [
     "client_account.json",
     "clients.json",
     "cloud-backup.json",
+    "codex-accounts.json",
     "codex-threads-app.json",
     "curseforge.json",
     "database-pins.json",

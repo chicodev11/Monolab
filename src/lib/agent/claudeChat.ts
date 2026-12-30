@@ -22,6 +22,14 @@ export type ChatItem =
 export type ChatTodo = { content: string; activeForm: string; status: "pending" | "in_progress" | "completed"; id?: string; call?: string };
 
 type ChatLimit = { used: number; resetsAt: number };
+export function codexUsage(raw: unknown) {
+  if (!isObject(raw)) return [];
+  return [raw.primary, raw.secondary].flatMap((limit) => {
+    if (!isObject(limit) || typeof limit.usedPercent !== "number" || typeof limit.windowDurationMins !== "number") return [];
+    return [{ minutes: limit.windowDurationMins, used: limit.usedPercent / 100, resetsAt: typeof limit.resetsAt === "number" ? limit.resetsAt : 0 }];
+  });
+}
+
 export type ChatUsage = { fiveHour?: ChatLimit; sevenDay?: ChatLimit; status?: string };
 
 type ChatContextPart = { name: string; tokens: number; deferred: boolean; kind: string };
@@ -30,6 +38,7 @@ export type ChatContext = { categories: ChatContextPart[]; total: number; max: n
 export type ChatModel = {
   items: ChatItem[];
   usage?: ChatUsage;
+  codexLimits?: ReturnType<typeof codexUsage>;
   context?: ChatContext;
   busy: boolean;
   model: string;
@@ -143,6 +152,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
   const key = () => `c${++serial}`;
   let { busy, model: name, session, version, todos, thought } = model;
   let usage = model.usage;
+  let codexLimits = model.codexLimits;
   let context = model.context;
   let { tasks, fastOff } = model;
 
@@ -286,6 +296,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       thought = undefined;
       for (let at = 0; at < items.length; at += 1) {
         const one = items[at];
+        if (one.kind === "permission" && !one.answer && one.requestId.startsWith("codex-")) items[at] = { ...one, answer: "deny" };
         if (one.kind === "assistant" && one.streaming) items[at] = { ...one, streaming: false };
       }
       if (message.is_error === true || (message.subtype && message.subtype !== "success")) {
@@ -306,6 +317,10 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
         sevenDay: limit(windows.seven_day) ?? usage?.sevenDay,
         status: text(info.status) || usage?.status,
       };
+      break;
+    }
+    case "codex_limits": {
+      codexLimits = codexUsage(message.limits);
       break;
     }
     case "monolab_context": {
@@ -338,7 +353,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
     default:
       return model;
   }
-  return { items, busy, model: name, serial, usage, context, session, version, todos, thought, tasks, fastOff };
+  return { items, busy, model: name, serial, usage, codexLimits, context, session, version, todos, thought, tasks, fastOff };
 }
 
 export function markAnswered(model: ChatModel, requestId: string, answer: "allow" | "always" | "deny"): ChatModel {

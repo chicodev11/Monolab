@@ -27,9 +27,9 @@ export function savedMode(engine: string): AgentMode {
 
 export const saveMode = (engine: string, mode: AgentMode) => write(modeKey(engine), mode);
 
-export function savedEffort() {
-  const value = read(EFFORT_KEY);
+export function savedEffort(engine = "claude") {
+  const value = read(engine === "codex" ? "monolab-codex-effort" : EFFORT_KEY);
   return EFFORTS.includes(value) ? value : "default";
 }
 
-export const saveEffort = (effort: string) => write(EFFORT_KEY, effort);
+export const saveEffort = (effort: string, engine = "claude") => write(engine === "codex" ? "monolab-codex-effort" : EFFORT_KEY, effort);

@@ -175,3 +175,19 @@ describe("topicToMove", () => {
     expect(refused.items[0]).toHaveProperty("text", expect.stringContaining("Not available here."));
   });
 });
+
+describe("Codex app server", () => {
+  it("uses the reported windows and keeps Claude limits separate", () => {
+    const model = run([{ type: "codex_limits", limits: {
+      primary: { usedPercent: 18, windowDurationMins: 300, resetsAt: 120 },
+      secondary: { usedPercent: 0, windowDurationMins: 10080 },
+    } }]);
+    expect(model.codexLimits).toEqual([{ minutes: 300, used: 0.18, resetsAt: 120 }, { minutes: 10080, used: 0, resetsAt: 0 }]);
+    expect(model.usage).toBeUndefined();
+  });
+
+  it("settles outstanding requests on interruption", () => {
+    const model = run([{ type: "control_request", request_id: "codex-42", request: { subtype: "can_use_tool", tool_name: "Edit" } }, { type: "result", subtype: "success" }]);
+    expect(model.items[0]).toMatchObject({ kind: "permission", answer: "deny" });
+  });
+});

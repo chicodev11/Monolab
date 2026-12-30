@@ -6,7 +6,7 @@ import { commands } from "../../lib/ipc";
 import { useChatTail } from "../../lib/agent/chatTail";
 import { chatRows, type ChatRow, type RowKind } from "../../lib/agent/chatRows";
 import { tk, tr } from "../../lib/i18n";
-import { applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatContext, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/agent/claudeChat";
+import { codexUsage, applyLine, emptyChat, markAnswered, NEW_CHAT, settle, toolName, toolSummary, topicToMove, type ChatContext, type ChatItem, type ChatModel, type ChatTodo } from "../../lib/agent/claudeChat";
 import { chatEntry, lastUsage, savedCodeMode, savedCompactAt, savedOwnSkills, useCompactAt, useOwnSkills, setChatEntry, startChatListener, useChatEntry } from "../../lib/agent/claudeChatStore";
 import { NO_SERVER } from "../../lib/team/teamServers";
 import { jumpToMap, spotOfLink } from "../../lib/map/mapJump";
@@ -94,9 +94,35 @@ function freshUsage(server: string) {
   return { ...last, fiveHour: reset(last.fiveHour), sevenDay: reset(last.sevenDay) };
 }
 
-export function ChatUsage({ server, engine, quiet = false }: { server: string; engine: Engine; quiet?: boolean }) {
+export function ChatUsage({ server, engine, quiet = false, signedIn = false }: { server: string; engine: Engine; quiet?: boolean; signedIn?: boolean }) {
   const { model } = useChatEntry(server);
-  const usage = engine === "codex" ? undefined : (model.usage ?? freshUsage(server));
+  const [limits, setLimits] = useState<ReturnType<typeof codexUsage>>([]);
+  const initial = useRef(model.codexLimits);
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    if (engine !== "codex" || !signedIn) return;
+    let gone = false;
+    const refresh = () => {
+      void commands.codexLimits(server).then((result) => {
+        const fresh = codexUsage(result);
+        if (!gone && fresh.length) setLimits(fresh);
+      }, () => undefined);
+    };
+    const first = window.setTimeout(refresh, 150);
+    const timer = window.setInterval(refresh, 300000);
+    const clock = window.setInterval(() => setNow(Date.now() / 1000), 30000);
+    return () => { gone = true; window.clearTimeout(first); window.clearInterval(timer); window.clearInterval(clock); };
+  }, [engine, server, signedIn]);
+  useEffect(() => {
+    if (model.codexLimits && model.codexLimits !== initial.current) setLimits(model.codexLimits);
+  }, [model.codexLimits]);
+  if (engine === "codex") {
+    const visible = limits.filter((one) => signedIn && (!one.resetsAt || one.resetsAt > now) && (!quiet || one.used >= NEAR_LIMIT));
+    return visible.length ? <span className="chat-usages">{visible.map((one, index) => (
+      <UsageMeter key={index} label={one.minutes === 300 ? tr("5 h") : one.minutes === 10080 ? tr("7 d") : tr("{0} min", [one.minutes])} limit={one} />
+    ))}</span> : null;
+  }
+  const usage = model.usage ?? freshUsage(server);
   const shown = (limit?: { used: number }) => limit && (!quiet || limit.used >= NEAR_LIMIT);
   if (!shown(usage?.fiveHour) && !shown(usage?.sevenDay)) return null;
   return (
@@ -111,7 +137,7 @@ function tokens(count: number) {
   return count >= 1000 ? `${Number((count / 1000).toFixed(1))}k` : String(count);
 }
 
-function ContextMeter({ server, chat, context, busy }: { server: string; chat: string | null; context?: ChatContext; busy: boolean }) {
+function ContextMeter({ server, chat, context, busy, engine }: { engine: Engine; server: string; chat: string | null; context?: ChatContext; busy: boolean }) {
   useEffect(() => {
     if (chat && !busy) void commands.claudeChatContext(chat).catch(() => undefined);
   }, [chat, busy]);
@@ -142,7 +168,7 @@ function ContextMeter({ server, chat, context, busy }: { server: string; chat: s
         <span className="chat-context-rows">
           {[...used].sort((a, b) => b.tokens - a.tokens).map((one) => (
             <span key={one.name} className="chat-context-row">
-              <span>{one.name}</span>
+              <span>{engine === "codex" ? tr(one.name) : one.name}</span>
               <span>{share(one.tokens)}</span>
             </span>
           ))}
@@ -153,14 +179,14 @@ function ContextMeter({ server, chat, context, busy }: { server: string; chat: s
             <span className="chat-context-rows">
               {later.map((one) => (
                 <span key={one.name} className="chat-context-row">
-                  <span>{one.name}</span>
+                  <span>{engine === "codex" ? tr(one.name) : one.name}</span>
                   <span>{tokens(one.tokens)}</span>
                 </span>
               ))}
             </span>
           </>
         )}
-        <ChatUsage server={server} engine="claude" />
+        {engine === "claude" && <ChatUsage server={server} engine="claude" />}
       </span>
     </span>
   );
@@ -337,6 +363,13 @@ type Question = { question: string; header?: string; multiSelect?: boolean; opti
 
 const ToolRow = memo(ToolRowBody);
 
+function codexRequestText(input: Record<string, unknown>) {
+  if (typeof input.command === "string" && !input.network) return [input.cwd, input.command].filter(Boolean).join("\n");
+  if (Array.isArray(input.changes) && input.changes.length && !input.grantRoot)
+    return input.changes.map((one) => [one.kind?.type, one.path, one.diff].filter(Boolean).join("\n")).join("\n\n");
+  return JSON.stringify(input, null, 2);
+}
+
 function PermissionCard({
   item,
   onAnswer,
@@ -436,8 +469,8 @@ function PermissionCard({
       </div>
     );
   }
-  const summary = toolSummary(item.tool, item.input);
-  const change = changeOf(item.tool, item.input);
+  const summary = item.requestId.startsWith("codex-") ? codexRequestText(item.input) : toolSummary(item.tool, item.input);
+  const change = item.requestId.startsWith("codex-") ? null : changeOf(item.tool, item.input);
   return (
     <div className="chat-ask">
       <div className="chat-ask-head">
@@ -578,7 +611,7 @@ export function ClaudeChat({
   };
   const [mode, setMode] = useState<Mode>(() => savedMode(engine));
   const [pickedModel, setPickedModel] = useState(() => savedModel(engine));
-  const [effort, setEffort] = useState(savedEffort);
+  const [effort, setEffort] = useState(() => savedEffort(engine));
   const modeRef = useRef(mode);
   const modelRef = useRef(pickedModel);
   const effortRef = useRef(effort);
@@ -646,9 +679,16 @@ export function ClaudeChat({
         const state = await commands.claudeChatState(server.id, engine, session === "last" ? "" : session);
         if (gone) return;
         adopt(state);
+        if (engine === "codex" && state.id) {
+          await Promise.all([
+            commands.claudeChatModel(state.id, modelRef.current),
+            commands.claudeChatEffort(state.id, effortRef.current),
+            commands.claudeChatMode(state.id, modeRef.current),
+          ]);
+          if (gone) return;
+        }
         if (state.id && chatEntry(server.id).chatId === state.id) {
           chatRef.current = state.id;
-          if (engine === "codex") void commands.claudeChatModel(state.id, modelRef.current).catch(() => undefined);
           setOpening(false);
           return;
         }
@@ -658,7 +698,6 @@ export function ClaudeChat({
           start = settle(start);
           for (const line of state.pending) start = applyLine(start, line);
           chatRef.current = state.id;
-          if (engine === "codex") void commands.claudeChatModel(state.id, modelRef.current).catch(() => undefined);
           setChatEntry(server.id, { chatId: state.id, model: start, ended: false, engine });
           setOpening(false);
         } else {
@@ -724,6 +763,7 @@ export function ClaudeChat({
   };
   const changeModel = (next: string) => {
     boost({ fast: fast && takesFast(next), ultra: ultra && takesUltracode(next) });
+    if (engine === "codex") changeEffort("default");
     setPickedModel(next);
     modelRef.current = next;
     rememberModel(engine, next);
@@ -746,7 +786,7 @@ export function ClaudeChat({
   const changeEffort = (next: string) => {
     setEffort(next);
     effortRef.current = next;
-    saveEffort(next);
+    saveEffort(next, engine);
     if (chatRef.current) void commands.claudeChatEffort(chatRef.current, next).catch((cause) => onError(String(cause)));
   };
 
@@ -784,7 +824,7 @@ export function ClaudeChat({
   useEffect(() => {
     const finished = wasBusy.current && !model.busy;
     wasBusy.current = model.busy;
-    const move = finished ? topicToMove(model) : null;
+    const move = finished && engine === "claude" ? topicToMove(model) : null;
     if (!move) return;
     void (async () => {
       await open("");
@@ -792,7 +832,7 @@ export function ClaudeChat({
       setModel((was) => ({ ...was, items: [...was.items, { kind: "note", key: `moved-${move.key}`, text: tr("This looked like a new topic, so it continues in a new chat."), tone: "muted" }] }));
       await commands.claudeChatSend(chatRef.current, JSON.stringify(move.text)).catch((cause) => onError(String(cause)));
     })();
-  }, [model, onError, open, setModel]);
+  }, [engine, model, onError, open, setModel]);
 
   const seeded = useRef(seed?.serial ?? 0);
   useEffect(() => {
@@ -871,7 +911,7 @@ export function ClaudeChat({
   const modes: { value: Mode; label: string; icon: string }[] =
     engine === "codex"
       ? [
-          { value: "default", label: tr("Read-only commands"), icon: "eye" },
+          { value: "default", label: tr("Ask for approval"), icon: "eye" },
           { value: "acceptEdits", label: tr("Edit the workspace"), icon: "file-pen" },
           { value: "bypassPermissions", label: tr("Full access"), icon: "shield-alert" },
         ]
@@ -1064,7 +1104,7 @@ export function ClaudeChat({
               >
                 <Icon name="plus" />
               </button>
-              <AgentPicker agent={engine} model={pickedModel} onModel={changeModel} effort={effort} onEffort={changeEffort} fast={fast} onFast={(on) => void changeFast(on)} ultra={ultra} onUltra={(on) => boost({ ultra: on })} onAgent={onAgent} />
+              <AgentPicker server={server.id} agent={engine} model={pickedModel} onModel={changeModel} effort={effort} onEffort={changeEffort} fast={fast} onFast={(on) => void changeFast(on)} ultra={ultra} onUltra={(on) => boost({ ultra: on })} onAgent={onAgent} />
               <DropdownMenu
                 align="start"
                 side="top"
@@ -1088,7 +1128,7 @@ export function ClaudeChat({
                 }))}
               />
               <span className="chat-bar-gap" />
-              {engine === "claude" && <ContextMeter server={server.id} chat={chat} context={model.context} busy={model.busy} />}
+              <ContextMeter engine={engine} server={server.id} chat={chat} context={model.context} busy={model.busy} />
               {model.busy ? (
                 <button className="button secondary small chat-send" onClick={stopReply} aria-label={tr("Stop")} data-tip={tr("Stop the current reply")}>
                   <Icon name="stop" />
