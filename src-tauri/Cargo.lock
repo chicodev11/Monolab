@@ -4065,7 +4065,7 @@ dependencies = [
 
 [[package]]
 name = "monolab"
-version = "1.2.5"
+version = "1.2.6"
 dependencies = [
  "ammonia",
  "argon2",
