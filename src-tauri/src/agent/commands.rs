@@ -158,6 +158,24 @@ pub(crate) fn claude_account_use(app: AppHandle, server: String, id: String) -> 
 
 #[tauri::command(async)]
 #[specta::specta]
+pub(crate) fn codex_recover(app: AppHandle, server: String) -> Result<Option<String>, String> {
+    agent::codex_chat::recover(&app, &server)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub(crate) fn codex_queue(app: AppHandle, id: String, key: String, body: String) -> Result<String, String> {
+    agent::codex_chat::queue(&app, &id, &key, &body)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn codex_live_models(app: AppHandle, server: String) -> Result<Vec<agent::codex_chat::CodexModel>, String> {
+    tauri::async_runtime::spawn_blocking(move || agent::codex_chat::live_models(&app, &server)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub(crate) fn codex_models(app: AppHandle, server: String) -> Vec<agent::codex_chat::CodexModel> {
     agent::codex_chat::models(&app, &server)
 }

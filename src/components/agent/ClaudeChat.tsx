@@ -795,7 +795,29 @@ export function ClaudeChat({
     if (box && stick.current) box.scrollTop = box.scrollHeight;
   }, [model]);
 
-  const send = async (text?: string) => {
+  const [sending, setSending] = useState(false);
+  const hasDraft = Boolean(draft.trim() || pictures.length || attached.length);
+  const removeQueued = async (key: string, edit: boolean) => {
+    if (!chat || sending || (edit && hasDraft)) return;
+    setSending(true);
+    try {
+      const raw = await commands.codexQueue(chat, key, "");
+      if (!edit) return;
+      const saved = JSON.parse(raw) as { text: string; attached: string[]; content: string | { source?: { media_type: string; data: string } }[] };
+      setDraft(saved.text);
+      setAttached(saved.attached);
+      if (Array.isArray(saved.content)) setPictures(saved.content.flatMap(({ source }) => source ? [{
+        mediaType: source.media_type, data: source.data, url: "data:" + source.media_type + ";base64," + source.data,
+      }] : []));
+      input.current?.focus();
+    } catch (cause) {
+      onError(String(cause));
+    } finally {
+      setSending(false);
+    }
+  };
+  const send = async (text?: string, queue = false) => {
+    if (sending) return;
     const typed = (text ?? draft).trim();
     if ((!typed && !pictures.length && !attached.length) || !chatRef.current) return;
     const said = attached.length
@@ -810,13 +832,17 @@ export function ClaudeChat({
             ...(words ? [{ type: "text", text: words }] : []),
           ];
     try {
-      await commands.claudeChatSend(chatRef.current, JSON.stringify(content));
+      setSending(true);
+      if (queue) await commands.codexQueue(chatRef.current, "", JSON.stringify({ text: typed, attached, content }));
+      else await commands.claudeChatSend(chatRef.current, JSON.stringify(content));
       setDraft("");
       setPictures([]);
       setAttached([]);
       stick.current = true;
     } catch (cause) {
       onError(String(cause));
+    } finally {
+      setSending(false);
     }
   };
 
@@ -1054,6 +1080,18 @@ export function ClaudeChat({
       ) : (
         <div className="chat-compose">
           {model.todos && model.todos.some((one) => one.status !== "completed") && <TodoPanel todos={model.todos} live={model.busy} />}
+          {engine === "codex" && Boolean(model.queued?.length) && (
+            <div className="codex-queue">
+              {model.queued?.map((one) => (
+                <div key={one.key}>
+                  <Icon name="clock" />
+                  <span data-tip={one.text}>{one.text || tr("Attachments")}</span>
+                  <button className="icon-button" disabled={sending || hasDraft} aria-label={tr("Edit queued message")} data-tip={hasDraft ? tr("Clear the draft before editing a queued message.") : tr("Edit queued message")} onClick={() => void removeQueued(one.key, true)}><Icon name="pencil" /></button>
+                  <button className="icon-button" disabled={sending} aria-label={tr("Remove from queue")} data-tip={tr("Remove from queue")} onClick={() => void removeQueued(one.key, false)}><Icon name="close" /></button>
+                </div>
+              ))}
+            </div>
+          )}
           {dropping && <div className="chat-drop">{tr("Drop here to send files to {0}", [who])}</div>}
           {(screen || pictures.length > 0 || attached.length > 0) && (
             <div className="chat-attached">
@@ -1082,14 +1120,14 @@ export function ClaudeChat({
               ref={input}
               rows={1}
               value={draft}
-              disabled={!chat || opening}
+              disabled={!chat || opening} readOnly={sending}
               placeholder={opening ? tr("Opening…") : tr("How can I help?")}
               onChange={(event) => setDraft(event.target.value)}
               onPaste={onPaste}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
-                  void send();
+                  void send(undefined, engine === "codex" && model.busy && (event.ctrlKey || event.metaKey));
                 }
               }}
             />
@@ -1129,12 +1167,18 @@ export function ClaudeChat({
               />
               <span className="chat-bar-gap" />
               <ContextMeter engine={engine} server={server.id} chat={chat} context={model.context} busy={model.busy} />
+              {engine === "codex" && model.busy && hasDraft && (
+                <>
+                  <button className="button secondary small chat-send" disabled={sending} aria-label={tr("Send after this reply")} data-tip={tr("Send after this reply (Ctrl+Enter)")} onClick={() => void send(undefined, true)}><Icon name="clock" /></button>
+                  <button className="button primary small chat-send" disabled={sending} aria-label={tr("Send now")} data-tip={tr("Send now")} onClick={() => void send()}><Icon name="arrow-up" /></button>
+                </>
+              )}
               {model.busy ? (
                 <button className="button secondary small chat-send" onClick={stopReply} aria-label={tr("Stop")} data-tip={tr("Stop the current reply")}>
                   <Icon name="stop" />
                 </button>
               ) : (
-                <button className="button primary small chat-send" aria-label={tr("Send")} disabled={!chat || (!draft.trim() && !pictures.length && !attached.length)} data-tip={(!chat || (!draft.trim() && !pictures.length && !attached.length)) ? (!chat ? tr("Choose a chat first.") : tr("Type a message first.")) : undefined} onClick={() => void send()}>
+                <button className="button primary small chat-send" aria-label={tr("Send")} disabled={sending || !chat || (!draft.trim() && !pictures.length && !attached.length)} data-tip={(!chat || (!draft.trim() && !pictures.length && !attached.length)) ? (!chat ? tr("Choose a chat first.") : tr("Type a message first.")) : undefined} onClick={() => void send()}>
                   <Icon name="arrow-up" />
                 </button>
               )}

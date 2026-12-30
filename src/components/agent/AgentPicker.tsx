@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { acpModels, refreshAcpAgents, usableAgents, useAcpAgents } from "../../lib/agent/acpAgents";
 import { claudeModels, claudeVersion, EFFORTS, effortName, effortStep, isOlder, takesEffort, takesFast, takesUltracode, type AgentModel } from "../../lib/agent/agentModels";
@@ -55,10 +55,32 @@ export function AgentPicker({
   const acp = useAcpAgents();
   const others = useMemo(() => usableAgents(acp), [acp]);
 
+  const [reading, setReading] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const request = useRef(0);
+  const refreshModels = useCallback(async () => {
+    const token = ++request.current;
+    setReading(true);
+    try {
+      const rows = await commands.codexLiveModels(server);
+      if (token !== request.current) return;
+      setCodex(rows);
+      setOffline(false);
+    } catch {
+      const cached = await commands.codexModels(server).catch(() => []);
+      if (token !== request.current) return;
+      if (cached.length) setCodex(cached);
+      setOffline(true);
+    } finally {
+      if (token === request.current) setReading(false);
+    }
+  }, [server]);
+  const needsCodex = agent === "codex" || (open && (tab === "codex" || Boolean(query.trim())));
   useEffect(() => {
-    if (!open && agent !== "codex") return;
-    void commands.codexModels(server).then(setCodex, () => setCodex([]));
-  }, [open, agent, server]);
+    if (!needsCodex) return;
+    const timer = window.setTimeout(() => void refreshModels(), 100);
+    return () => window.clearTimeout(timer);
+  }, [needsCodex, refreshModels]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -118,7 +140,7 @@ export function AgentPicker({
     if (one === "claude") return claudeModels().map((row) => ({ ...row, agent: one, off: !!row.since && isOlder(version, row.since) }));
     if (one === "codex")
       return [
-        { value: "default", label: tr("Default model"), hint: tr("Your Codex setting, or the first model below if Codex can't use it here"), agent: one },
+        { value: "default", label: tr("Default model"), hint: tr("Use the model selected by Codex."), agent: one },
         ...codex.map((row) => ({ value: row.slug, label: row.name, hint: row.description, agent: one })),
       ];
     const list = one === agent && models?.length ? models : one.startsWith("acp:") ? acpModels(one.slice(4)) : [];
@@ -222,6 +244,15 @@ export function AgentPicker({
               </div>
               <div className="agent-picker-list" role="listbox" aria-label={tr("Model")}>
                 {!needle && tab !== agent && <p>{tr("{0} opens in a new chat.", [names.get(tab) ?? tab])}</p>}
+                {!needle && tab === "codex" && (
+                  <div className="agent-picker-need">
+                    <span>{offline ? tr("Could not refresh Codex models.") : tr("Codex models")}</span>
+                    <button type="button" disabled={reading} onClick={() => void refreshModels()}>
+                      {reading ? <span className="chat-spin" /> : <Icon name="refresh" />}
+                      {tr("Refresh")}
+                    </button>
+                  </div>
+                )}
                 {locked.length > 0 && (
                   <>
                     <div className="agent-picker-need">
@@ -248,7 +279,7 @@ export function AgentPicker({
                 )}
                 {free.map(draw)}
                 {!needle && tab.startsWith("acp:") && !(tab === agent && models?.length) && !acpModels(tab.slice(4)).length && <p>{tr("Its models show up here after its first chat starts.")}</p>}
-                {!needle && tab === "codex" && !codex.length && <p>{tr("Sign in to Codex to see its models.")}</p>}
+                {!needle && tab === "codex" && !reading && !offline && !codex.length && <p>{tr("Sign in to Codex to see its models.")}</p>}
                 {!rows.length && <p>{tr("No matches.")}</p>}
               </div>
             </div>

@@ -38,6 +38,7 @@ export type ChatContext = { categories: ChatContextPart[]; total: number; max: n
 export type ChatModel = {
   items: ChatItem[];
   usage?: ChatUsage;
+  queued?: { key: string; text: string }[];
   codexLimits?: ReturnType<typeof codexUsage>;
   context?: ChatContext;
   busy: boolean;
@@ -319,6 +320,8 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
       };
       break;
     }
+    case "codex_queue":
+      return { ...model, queued: Array.isArray(message.items) ? message.items.filter(isObject).map((one) => ({ key: text(one.key), text: text(one.text) })) : [] };
     case "codex_limits": {
       codexLimits = codexUsage(message.limits);
       break;
@@ -353,7 +356,7 @@ export function applyLine(model: ChatModel, line: string): ChatModel {
     default:
       return model;
   }
-  return { items, busy, model: name, serial, usage, codexLimits, context, session, version, todos, thought, tasks, fastOff };
+  return { items, busy, model: name, serial, usage, queued: model.queued, codexLimits, context, session, version, todos, thought, tasks, fastOff };
 }
 
 export function markAnswered(model: ChatModel, requestId: string, answer: "allow" | "always" | "deny"): ChatModel {

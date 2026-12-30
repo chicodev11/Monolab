@@ -350,6 +350,7 @@ export function AgentPage({
   confirm,
   startSession = "",
   onNewChat,
+  onRecovered,
   onAgent,
   listHidden = false,
   onSessionsChanged,
@@ -364,6 +365,7 @@ export function AgentPage({
   confirm: (title: string, body: string, label: string, danger?: boolean) => Promise<boolean>;
   startSession?: string;
   onNewChat: () => void;
+  onRecovered: (session: string) => void;
   onAgent: (agent: string, model?: string) => void;
   listHidden?: boolean;
   onSessionsChanged?: () => void;
@@ -519,6 +521,15 @@ export function AgentPage({
               disabled: more || !installed,
               onSelect: () => setManaging((was) => !was),
             },
+            ...(engine === "codex" && !more ? [{
+              label: tr("Restore the latest missing chat"),
+              icon: "history",
+              onSelect: () => void commands.codexRecover(server.id).then((id) => {
+                if (!id) return onError(tr("No missing Codex chats were found for this server."));
+                onRecovered(id);
+                loadSessions();
+              }, (cause) => onError(String(cause))),
+            }] : []),
             { label: tr("Skills"), icon: "library", disabled: more || !installed, checked: skillsOpen, onSelect: () => { setRulesOpen(false); setSkillsOpen((was) => !was); } },
             ...(server.id === NO_SERVER ? [] : [{ label: tr("Agent rules"), icon: "memo" as const, hint: tr("What every agent on this server follows"), checked: rulesOpen, onSelect: () => { setSkillsOpen(false); setRulesOpen((was) => !was); } }]),
             {

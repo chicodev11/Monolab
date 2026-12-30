@@ -24,6 +24,9 @@ struct Session {
     effort: String,
     pipe: Option<std::process::ChildStdin>,
     pending: HashMap<String, (Value, String)>,
+    active: Option<(String, String)>,
+    steering: Option<Steer>,
+    queue: std::collections::VecDeque<Queued>,
 }
 
 fn sessions() -> &'static Mutex<HashMap<String, Session>> {
@@ -35,38 +38,68 @@ pub fn is_codex(id: &str) -> bool {
     id.starts_with("codex")
 }
 
+fn cli_version(program: &Path) -> Option<semver::Version> {
+    let mut child = command_for(program).arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).spawn().ok()?;
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            if !status.success() {
+                return None;
+            }
+            let line = BufReader::new(child.stdout.take()?).lines().next()?.ok()?;
+            return line.split_whitespace().find_map(|word| semver::Version::parse(word).ok());
+        }
+        if std::time::Instant::now() >= until {
+            crate::kill_process_tree(child.id());
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 pub fn find_codex(app: &AppHandle) -> Option<PathBuf> {
     let names: &[&str] = if cfg!(windows) { &["codex.exe", "codex.cmd"] } else { &["codex"] };
+    let mut paths = Vec::new();
     if let Some(path) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path) {
-            for name in names {
-                let one = dir.join(name);
-                if one.is_file() {
-                    return Some(one);
-                }
+        for dir in std::env::split_paths(&path).filter(|d| d.is_absolute()) {
+            if let Some(one) = names.iter().map(|name| dir.join(name)).find(|p| p.is_file()) {
+                paths.push(one);
+                break;
             }
         }
     }
     if cfg!(windows) {
-        if let Ok(roaming) = app.path().data_dir() {
-            let npm = roaming.join("npm").join("codex.cmd");
-            if npm.is_file() {
-                return Some(npm);
+        if let Ok(dir) = app.path().local_data_dir() {
+            paths.push(dir.join("Programs/OpenAI/Codex/bin/codex.exe"));
+            if let Ok(entries) = std::fs::read_dir(dir.join("OpenAI/Codex/bin")) {
+                paths.extend(entries.flatten().map(|e| e.path().join("codex.exe")));
             }
         }
-        if let Ok(local) = app.path().local_data_dir() {
-            let bundled = std::fs::read_dir(local.join("OpenAI").join("Codex").join("bin"))
-                .ok()?
-                .flatten()
-                .map(|entry| entry.path().join("codex.exe"))
-                .filter(|one| one.is_file())
-                .max_by_key(|one| one.metadata().and_then(|meta| meta.modified()).ok());
-            if bundled.is_some() {
-                return bundled;
-            }
+        if let Ok(dir) = app.path().data_dir() {
+            paths.push(dir.join("npm/codex.cmd"));
         }
     }
-    None
+    type Versions = HashMap<PathBuf, (std::time::SystemTime, semver::Version)>;
+    static VERSIONS: OnceLock<Mutex<Versions>> = OnceLock::new();
+    let mut versions = VERSIONS.get_or_init(Default::default).locked();
+    let mut best = None;
+    for path in paths {
+        let Ok(modified) = path.metadata().and_then(|m| m.modified()) else { continue };
+        let version = match versions.get(&path) {
+            Some((stamp, v)) if *stamp == modified => v.clone(),
+            _ => {
+                let Some(v) = cli_version(&path) else { continue };
+                versions.insert(path.clone(), (modified, v.clone()));
+                v
+            }
+        };
+        if best.as_ref().is_none_or(|(v, _)| version > *v) {
+            best = Some((version, path))
+        }
+    }
+    best.map(|(_, path)| path)
 }
 
 use super::claude_accounts::{ClaudeAccount, ClaudeAccounts};
@@ -204,24 +237,35 @@ pub fn models(app: &AppHandle, server: &str) -> Vec<CodexModel> {
     list.into_iter().map(|one| one.1).collect()
 }
 
-fn configured_model(app: &AppHandle, server: &str) -> Option<String> {
-    let text = std::fs::read_to_string(home(app, &current(app, server)).ok()?.join("config.toml")).ok()?;
-    text.lines().map(str::trim).take_while(|line| !line.starts_with('[')).find_map(|line| {
-        let (key, value) = line.split_once('=')?;
-        (key.trim() == "model").then(|| value.trim().trim_matches(['"', '\'']).to_string())
+fn live_model(one: &Value) -> Option<CodexModel> {
+    if one["hidden"] == true {
+        return None;
+    }
+    let slug = one["model"].as_str().or_else(|| one["id"].as_str())?.to_owned();
+    if model_name(&slug).ok()?.is_empty() {
+        return None;
+    }
+    Some(CodexModel {
+        name: one["displayName"].as_str().unwrap_or(&slug).to_owned(),
+        description: one["description"].as_str().unwrap_or_default().to_owned(),
+        efforts: one["supportedReasoningEfforts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e["reasoningEffort"].as_str())
+            .filter(|v| matches!(*v, "low" | "medium" | "high" | "xhigh"))
+            .map(str::to_owned)
+            .collect(),
+        slug,
     })
 }
 
-fn usable_model(app: &AppHandle, server: &str, chosen: &str) -> String {
-    if !chosen.is_empty() {
-        return chosen.to_string();
-    }
-    let list = models(app, server);
-    match (configured_model(app, server), list.first()) {
-        (Some(set), _) if list.iter().any(|one| one.slug == set) => String::new(),
-        (_, Some(best)) => best.slug.clone(),
-        _ => String::new(),
-    }
+pub fn live_models(app: &AppHandle, server: &str) -> Result<Vec<CodexModel>, String> {
+    let account = current(app, server);
+    let data = query(app, &account, "model/list")?;
+    let mut rows: Vec<_> = data.iter().filter_map(live_model).collect();
+    rows.sort_by_key(|row| !data.iter().any(|one| one["model"] == row.slug && one["isDefault"] == true));
+    Ok(rows)
 }
 
 pub fn logged_in(app: &AppHandle, server: &str) -> bool {
@@ -354,6 +398,7 @@ pub fn state(server: &str, session: &str) -> ChatState {
     if one.turn.is_some() {
         pending.push(json!({"type":"system","subtype":"init","session_id":session}).to_string());
     }
+    pending.push(queue_line(one));
     pending.extend(one.pending.values().map(|(_, line)| line.clone()));
     ChatState { id: id.clone(), session: session.into(), pending, ..Default::default() }
 }
@@ -381,6 +426,9 @@ pub fn open(app: &AppHandle, server: &str, session: &str, mode: &str, model: &st
             turn: None,
             pipe: None,
             pending: HashMap::new(),
+            active: None,
+            steering: None,
+            queue: Default::default(),
         },
     );
     Ok(id)
@@ -475,31 +523,60 @@ pub fn limits(app: &AppHandle, server: &str) -> Result<Limits, String> {
     if !home(app, &account)?.join("auth.json").is_file() {
         return Ok(Limits::default());
     }
-    let mut child = launch(app, &account)?.current_dir(home(app, &account)?).spawn().map_err(|e| e.to_string())?;
+
+    let result = query(app, &account, "account/rateLimits/read")?;
+    Ok(serde_json::from_value(result.into_iter().next().unwrap_or_default()).unwrap_or_default())
+}
+
+fn query(app: &AppHandle, account: &str, method: &'static str) -> Result<Vec<Value>, String> {
+    let mut child = launch(app, account)?.current_dir(home(app, account)?).spawn().map_err(|e| e.to_string())?;
     let mut pipe = child.stdin.take().ok_or("Could not read Codex output.")?;
     let out = child.stdout.take().ok_or("Could not read Codex output.")?;
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        if initialize(&mut pipe).is_err() {
-            return;
-        }
-        for line in BufReader::new(out).lines().map_while(Result::ok) {
-            let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
-            if msg["id"] == 1 {
-                if ready(&mut pipe).and_then(|_| rpc(&mut pipe, json!({"id":2,"method":"account/rateLimits/read","params":{}}))).is_err() {
-                    break;
+        let read = || -> Result<Vec<Value>, String> {
+            initialize(&mut pipe)?;
+            let mut rows = Vec::new();
+            let mut id = 1;
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
+                if msg["id"] != id || msg.get("method").is_some() {
+                    continue;
                 }
-            } else if msg["id"] == 2 {
-                let _ = tx.send(msg["result"]["rateLimits"].clone());
-                break;
+                if let Some(error) = msg["error"]["message"].as_str() {
+                    return Err(error.into());
+                }
+                let mut params = json!({});
+                if id == 1 {
+                    ready(&mut pipe)?;
+                    if method == "model/list" {
+                        params = json!({"includeHidden":false,"limit":100});
+                    }
+                } else if method == "model/list" {
+                    let result = &msg["result"];
+                    rows.extend(result["data"].as_array().ok_or("Could not read Codex output.")?.iter().cloned());
+                    let Some(cursor) = result["nextCursor"].as_str().filter(|x| !x.is_empty()) else { return Ok(rows) };
+                    if id > 100 {
+                        return Err("Could not read Codex output.".into());
+                    }
+                    params = json!({"cursor":cursor,"includeHidden":false,"limit":100});
+                } else {
+                    return Ok(vec![msg["result"]["rateLimits"].clone()]);
+                }
+                id += 1;
+                rpc(&mut pipe, json!({"id":id,"method":method,"params":params}))?;
             }
-        }
+            Err("Could not read Codex output.".into())
+        };
+        let _ = tx.send(read());
     });
-    let result = rx.recv_timeout(std::time::Duration::from_secs(12)).unwrap_or_default();
-    crate::kill_process_tree(child.id());
-    let _ = child.kill();
+    let result = rx.recv_timeout(std::time::Duration::from_secs(15));
+    if child.try_wait().ok().flatten().is_none() {
+        crate::kill_process_tree(child.id());
+        let _ = child.kill();
+    }
     let _ = child.wait();
-    Ok(serde_json::from_value(result).unwrap_or_default())
+    result.map_err(|_| "Could not read Codex output.".to_string())?
 }
 
 fn approval(msg: &Value, changes: &HashMap<String, Value>, key: &str) -> Option<Value> {
@@ -592,6 +669,69 @@ fn updates(method: &str, p: &Value) -> Vec<Value> {
     }
 }
 
+struct Queued {
+    key: String,
+    draft: Value,
+    content: Value,
+    input: Vec<Value>,
+}
+
+struct Steer {
+    input: Vec<Value>,
+    content: Value,
+    done: std::sync::mpsc::Sender<Result<(), String>>,
+}
+
+fn queue_line(one: &Session) -> String {
+    let items = one.queue.iter().map(|q| json!({"key":q.key,"text":q.draft["text"]})).collect::<Vec<_>>();
+    json!({"type":"codex_queue","items":items}).to_string()
+}
+
+fn inputs(app: &AppHandle, server: &str, content: &Value) -> Result<Vec<Value>, String> {
+    let (prompt, images) = prompt_parts(app, server, content)?;
+    let mut input = vec![json!({"type":"text","text":prompt})];
+    input.extend(images.into_iter().map(|path| json!({"type":"localImage","path":path})));
+    Ok(input)
+}
+
+pub fn queue(app: &AppHandle, id: &str, key: &str, body: &str) -> Result<String, String> {
+    let add = if key.is_empty() {
+        let mut draft: Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
+        let content = draft["content"].take();
+        let server = sessions().locked().get(id).ok_or("Codex stopped.")?.server.clone();
+        let input = inputs(app, &server, &content)?;
+        Some(Queued { key: stamp().to_string(), draft, content, input })
+    } else {
+        None
+    };
+    let mut all = sessions().locked();
+    let one = all.get_mut(id).ok_or("Codex stopped.")?;
+    let removed = if let Some(q) = add {
+        if one.turn.is_none() || one.pipe.is_none() {
+            return Err("Codex stopped.".into());
+        }
+        one.queue.push_back(q);
+        String::new()
+    } else {
+        let pos = one.queue.iter().position(|q| q.key == key).ok_or("Codex stopped.")?;
+        let mut q = one.queue.remove(pos).ok_or("Codex stopped.")?;
+        q.draft["content"] = q.content;
+        q.draft.to_string()
+    };
+    emit(app, id, queue_line(one), false);
+    Ok(removed)
+}
+
+fn steer_request(thread: &str, turn: &str, input: &[Value]) -> Value {
+    json!({"id":4,"method":"turn/steer","params":{"threadId":thread,"expectedTurnId":turn,"input":input}})
+}
+
+fn record_user(app: &AppHandle, id: &str, server: &str, session: &str, content: &Value) {
+    let line = json!({"type":"user","message":{"role":"user","content":content}}).to_string();
+    remember(app, server, session, &line);
+    emit(app, id, line, false);
+}
+
 pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
     let content: Value = serde_json::from_str(content).map_err(|e| format!("The content to send is invalid: {e}"))?;
     let (server, session, mode, model, effort) = {
@@ -603,7 +743,23 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
     let instance = crate::agent::team_agent::instance_for(app, &server)?;
     let dir = claude_agent::workspace(app, &server)?;
     let (url, token) = crate::agent::mcp::ensure_running(app)?;
-    let (prompt, images) = prompt_parts(app, &server, &content)?;
+    let input = inputs(app, &server, &content)?;
+    {
+        let mut all = sessions().locked();
+        let one = all.get_mut(id).ok_or("Codex stopped.")?;
+        if one.turn.is_some() {
+            if one.steering.is_some() {
+                return Err("Codex is still answering. Send it when it finishes.".into());
+            }
+            let (tx, rx) = std::sync::mpsc::channel();
+            if let Some((thread, turn)) = &one.active {
+                rpc(one.pipe.as_mut().ok_or("Codex stopped.")?, steer_request(thread, turn, &input))?;
+            }
+            one.steering = Some(Steer { input, content, done: tx });
+            drop(all);
+            return rx.recv().map_err(|_| "Codex stopped.".to_string())?;
+        }
+    }
     let key = thread_key(&server, &session);
     let saved = threads(app);
     let thread = saved.get(&key);
@@ -625,7 +781,7 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
         "cwd":dir,
         "developerInstructions":claude_agent::briefing_for(app,&instance,&dir)+&crate::agent::skills::summary(app,&server)
     });
-    let model = usable_model(app, &server, &model);
+
     if !model.is_empty() {
         params["model"] = json!(model);
     }
@@ -638,18 +794,14 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
     } else {
         "thread/start"
     };
-    let mut input = vec![json!({"type":"text","text":prompt})];
-    input.extend(images.into_iter().map(|path| json!({"type":"localImage","path":path})));
     let mut turn = json!({"input":input});
-    if matches!(effort.as_str(), "low" | "medium" | "high" | "xhigh")
-        && models(app, &server).iter().find(|one| one.slug == model).is_none_or(|one| one.efforts.contains(&effort))
-    {
+    if matches!(effort.as_str(), "low" | "medium" | "high" | "xhigh") {
         turn["effort"] = json!(effort);
     }
     let out = {
         let mut all = sessions().locked();
         let one = all.get_mut(id).ok_or("The conversation has ended. Please open it again.")?;
-        if one.turn.is_some() {
+        if one.turn.is_some() || !one.queue.is_empty() {
             return Err("Codex is still answering. Send it when it finishes.".into());
         }
         let mut child = command.spawn().map_err(|e| format!("Could not start Codex: {e}"))?;
@@ -665,9 +817,7 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
         one.pipe = Some(pipe);
         out
     };
-    let user = json!({"type":"user","message":{"role":"user","content":content}}).to_string();
-    remember(app, &server, &session, &user);
-    emit(app, id, user, false);
+    record_user(app, id, &server, &session, &content);
     let app = app.clone();
     let id = id.to_string();
     std::thread::spawn(move || {
@@ -693,6 +843,18 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
                         }
                         continue;
                     }
+                    if msg["id"] == 4 {
+                        if let Some(steer) = one.steering.take() {
+                            let result = if let Some(error) = msg["error"]["message"].as_str() {
+                                Err(error.into())
+                            } else {
+                                record_user(&app, &id, &server, &session, &steer.content);
+                                Ok(())
+                            };
+                            let _ = steer.done.send(result);
+                        }
+                        continue;
+                    }
                     if let Some(error) = msg["error"]["message"].as_str() {
                         return Err(error.into());
                     }
@@ -714,11 +876,40 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
                             emit(&app, &id, init, false);
                             rpc(pipe, json!({"id":3,"method":"turn/start","params":turn}))?;
                         }
+                        Some(3) => {
+                            let thread = turn["threadId"].as_str().ok_or("Codex stopped.")?;
+                            let active = msg["result"]["turn"]["id"].as_str().ok_or("Codex stopped.")?;
+                            one.active = Some((thread.into(), active.into()));
+                            if let Some(steer) = &one.steering {
+                                rpc(pipe, steer_request(thread, active, &steer.input))?;
+                            }
+                        }
                         _ => {}
                     }
                     continue;
                 }
                 if event == "turn/completed" {
+                    let mut all = sessions().locked();
+                    let one = all.get_mut(&id).ok_or("Codex stopped.")?;
+                    if one.active.as_ref().is_some_and(|(_, active)| p["turn"]["id"].as_str().is_some_and(|v| v != active)) {
+                        continue;
+                    }
+                    one.active = None;
+                    one.steering = None;
+                    if p["turn"]["status"] == "completed"
+                        && one.pipe.is_some()
+                        && !one.queue.is_empty()
+                        && one.account == current(&app, &server)
+                    {
+                        let next = one.queue.front().ok_or("Codex stopped.")?;
+                        turn["input"] = json!(next.input);
+                        rpc(one.pipe.as_mut().ok_or("Codex stopped.")?, json!({"id":3,"method":"turn/start","params":turn}))?;
+                        record_user(&app, &id, &server, &session, &next.content);
+                        one.queue.pop_front();
+                        emit(&app, &id, queue_line(one), false);
+                        changes.clear();
+                        continue;
+                    }
                     return if p["turn"]["status"] == "failed" {
                         Err(p["turn"]["error"]["message"].as_str().unwrap_or("Codex stopped.").into())
                     } else {
@@ -745,6 +936,8 @@ pub fn send(app: &AppHandle, id: &str, content: &str) -> Result<(), String> {
         let Some(one) = all.get_mut(&id) else { return };
         let interrupted = one.pipe.take().is_none();
         one.pending.clear();
+        one.active = None;
+        one.steering = None;
         if let Some(mut child) = one.turn.take() {
             if child.try_wait().ok().flatten().is_none() {
                 crate::kill_process_tree(child.id());
@@ -897,6 +1090,92 @@ fn first_words(text: &str) -> String {
         .unwrap_or_default()
 }
 
+fn recovery_text(row: &Value) -> Option<String> {
+    if row["type"] != "response_item" {
+        return None;
+    }
+    let p = &row["payload"];
+    if p["type"] != "message" {
+        return None;
+    }
+    let role = p["role"].as_str()?;
+    if !matches!(role, "user" | "assistant") {
+        return None;
+    }
+    let text = p["content"]
+        .as_array()?
+        .iter()
+        .filter_map(|b| {
+            let t = b["text"].as_str()?.trim();
+            (!t.is_empty()
+                && !["# AGENTS.md instructions", "<environment_context>", "<permissions instructions>", "<image name=", "</image>"]
+                    .iter()
+                    .any(|prefix| t.starts_with(prefix)))
+            .then_some(t)
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if text.is_empty() {
+        return None;
+    }
+    let content = if role == "user" { json!(text) } else { json!([{"type":"text","text":text}]) };
+    Some(json!({"type":role,"message":{"role":role,"content":content}}).to_string())
+}
+
+fn rollout_files(dir: &Path, depth: u8, files: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else { continue };
+        if depth > 0 && kind.is_dir() && entry.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
+            rollout_files(&entry.path(), depth - 1, files);
+        } else if kind.is_file()
+            && entry.file_name().to_string_lossy().starts_with("rollout-")
+            && entry.path().extension().is_some_and(|x| x == "jsonl")
+        {
+            files.push(entry.path());
+        }
+    }
+}
+
+pub fn recover(app: &AppHandle, server: &str) -> Result<Option<String>, String> {
+    static GUARD: Mutex<()> = Mutex::new(());
+    let _guard = GUARD.locked();
+    let workspace = claude_agent::workspace(app, server)?;
+    let mut files = Vec::new();
+    rollout_files(&home(app, &current(app, server))?.join("sessions"), 3, &mut files);
+    files.sort_unstable_by(|a, b| b.cmp(a));
+    let saved = threads(app);
+    for path in files {
+        let Ok(file) = std::fs::File::open(&path) else { continue };
+        let mut lines = BufReader::new(file).lines().map_while(Result::ok);
+        let Some(meta) = lines.next().and_then(|line| serde_json::from_str::<Value>(&line).ok()) else { continue };
+        if meta["type"] != "session_meta" || meta["payload"]["cwd"].as_str().map(Path::new) != Some(workspace.as_path()) {
+            continue;
+        }
+        let Some(thread) = meta["payload"]["id"].as_str() else { continue };
+        let session = format!("codex:{thread}");
+        if !valid(&session) || saved.values().any(|v| v == thread) {
+            continue;
+        }
+        let file = transcript(app, server, &session)?;
+        if file.exists() {
+            continue;
+        }
+        let mut history =
+            lines.filter_map(|line| serde_json::from_str::<Value>(&line).ok().and_then(|row| recovery_text(&row))).collect::<Vec<_>>();
+        if history.is_empty() {
+            continue;
+        }
+        history.push(json!({"type":"result","subtype":"success"}).to_string());
+        let key = thread_key(server, &session);
+        crate::app::store::write(&file, &(history.join("\n") + "\n")).map_err(|e| e.to_string())?;
+        set_thread(app, &key, Some(thread));
+        set_thread(app, &format!("path/{key}"), path.to_str());
+        return Ok(Some(session));
+    }
+    Ok(None)
+}
+
 pub fn list(app: &AppHandle, server: &str) -> Result<Vec<ChatSession>, String> {
     let dir = crate::instance_data_dir(app, server)?;
     if !dir.exists() {
@@ -986,6 +1265,30 @@ pub fn close_all() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn handles_current_model_catalog() {
+        let row = json!({"id":"id","model":"example","displayName":"Example","supportedReasoningEfforts":[{"reasoningEffort":"high"}]});
+        let model = live_model(&row).unwrap();
+        assert_eq!(model.slug, "example");
+        assert_eq!(model.efforts, ["high"]);
+        assert!(live_model(&json!({"model":"secret","hidden":true})).is_none());
+    }
+
+    #[test]
+    fn targets_only_the_active_turn() {
+        let msg = steer_request("thread", "active", &[json!({"type":"text","text":"wait"})]);
+        assert_eq!(msg["method"], "turn/steer");
+        assert_eq!(msg["params"]["expectedTurnId"], "active");
+        assert_eq!(msg["params"]["input"][0]["text"], "wait");
+    }
+
+    #[test]
+    fn recovers_only_visible_messages() {
+        let row = json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"text":"<environment_context>test"},{"text":"help"}]}});
+        assert_eq!(first_words(&recovery_text(&row).unwrap()), "help");
+        assert!(recovery_text(&json!({"type":"response_item","payload":{"type":"reasoning"}})).is_none());
+    }
 
     #[test]
     fn keeps_chats_separate() {

@@ -714,6 +714,7 @@ export function AgentHome({
                   server={{ id: current.id, name: current.name }}
                   startSession={shown.session}
                   onNewChat={() => setAsking(current.id)}
+                  onRecovered={(id) => go(current.id, id)}
                   onAgent={(agent, model) => switchAgent(current.id, agent, model)}
                   listHidden
                   onSessionsChanged={load}

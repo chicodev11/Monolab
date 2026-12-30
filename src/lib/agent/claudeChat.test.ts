@@ -177,6 +177,14 @@ describe("topicToMove", () => {
 });
 
 describe("Codex app server", () => {
+  it("keeps queued drafts separate from sent messages", () => {
+    const queued = [{ key: "a", text: "later" }];
+    const model = run([{ type: "codex_queue", items: queued }, { type: "user", message: { content: "now" } }]);
+    expect(model.queued).toEqual(queued);
+    expect(model.items).toHaveLength(1);
+    expect(run([{ type: "codex_queue", items: [] }], model).queued).toEqual([]);
+  });
+
   it("uses the reported windows and keeps Claude limits separate", () => {
     const model = run([{ type: "codex_limits", limits: {
       primary: { usedPercent: 18, windowDurationMins: 300, resetsAt: 120 },
